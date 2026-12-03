@@ -3,7 +3,7 @@
   'use strict';
 
   const TEXT = {
-    entry: 'Added by the GSC Web vs. Generative AI extension. Opens a comparison panel in place of the chart, for the property, dates and filters of this report.',
+    entry: 'Added by the Web vs. AI Compare extension. Opens a comparison panel in place of the chart, for the property, dates and filters of this report.',
     panel: 'Search Console\u2019s Web report next to its Generative AI report, for the property, dates and filters selected above. Your browser reads both in your own session.',
     clicks: 'Clicks to your site from Google Search: Web next to AI Overviews and AI Mode. In the chart the blue line is Web, the orange one AI.',
     impressions: 'How often links to your site were shown: Web next to AI Overviews and AI Mode. In the chart the blue line is Web, the orange one AI.',

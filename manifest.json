@@ -1,8 +1,17 @@
 {
   "manifest_version": 3,
-  "name": "GSC Web vs. Generative AI",
-  "description": "Adds a \"Web vs. Generative AI\" comparison to the Search Console performance report. Runs only in your browser.",
-  "version": "0.5.4",
+  "name": "Web vs. AI Compare for Google Search Console™",
+  "short_name": "Web vs. AI",
+  "description": "Compare Web and Generative AI clicks, impressions and CTR in your performance report. Unofficial. Runs only in your browser.",
+  "version": "1.0.0",
+  "homepage_url": "https://github.com/e-orlov/gsc-comparator-web-genai",
+  "icons": {
+    "16": "icons/icon16.png",
+    "32": "icons/icon32.png",
+    "48": "icons/icon48.png",
+    "64": "icons/icon64.png",
+    "128": "icons/icon128.png"
+  },
   "content_scripts": [
     {
       "matches": ["https://search.google.com/search-console*", "https://search.google.com/u/*/search-console*"],

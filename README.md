@@ -1,6 +1,6 @@
-# GSC Web vs. Generative AI
+# Web vs. AI Compare for Google Search Console™
 
-A Chrome extension that puts the Web (organic) performance report of Google Search Console next to the Generative AI report: totals, daily charts, pages, date comparisons, page comparisons and a CSV export.
+An unofficial Chrome extension that puts the Web (organic) performance report of Google Search Console next to the Generative AI report: totals, daily charts, pages, date comparisons, page comparisons and a CSV export.
 
 The screenshots below come from the demo page in `tests/` and show made-up data. The panel is the real one. The Search Console elements around it (the dialog and the Export menu) are simplified imitations.
 
@@ -176,3 +176,5 @@ The demo page runs at http://localhost:4173/search-console/performance/search-an
 ## License
 
 [MIT](LICENSE)
+
+Google Search Console is a trademark of Google LLC. Use of this trademark is subject to Google Permissions. This extension is not affiliated with or endorsed by Google.
