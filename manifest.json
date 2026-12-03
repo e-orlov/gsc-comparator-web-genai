@@ -1,0 +1,14 @@
+{
+  "manifest_version": 3,
+  "name": "GSC Web vs. Generative AI",
+  "description": "Adds a \"Web vs. Generative AI\" comparison to the Search Console performance report. Runs only in your browser.",
+  "version": "0.5.4",
+  "content_scripts": [
+    {
+      "matches": ["https://search.google.com/search-console*", "https://search.google.com/u/*/search-console*"],
+      "js": ["src/data.js", "src/chart.js", "src/hints.js", "src/pages.js", "src/export.js", "src/content.js"],
+      "css": ["src/panel.css"],
+      "run_at": "document_idle"
+    }
+  ]
+}
