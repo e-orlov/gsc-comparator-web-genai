@@ -172,3 +172,7 @@ node tests/screenshots.js
 - The interface test cannot notice that Google changed its page or its data format. After such a change, or before a release, check a real report as well.
 
 The demo page runs at http://localhost:4173/search-console/performance/search-analytics?resource_id=sc-domain%3Aexample.com
+
+## License
+
+[MIT](LICENSE)
