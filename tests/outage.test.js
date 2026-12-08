@@ -39,8 +39,14 @@ function computer(start) {
           set: async (values) => { alive(); Object.assign(store, structuredClone(values)); },
         },
       },
-      identity: { getAuthToken: async () => ({ token: 'test' }), removeCachedAuthToken: async () => {} },
-      runtime: { onMessage: event('message'), onStartup: event('startup'), onInstalled: event('installed') },
+      identity: {
+        getRedirectURL: () => 'https://id.chromiumapp.org/',
+        launchWebAuthFlow: async ({ url }) => {
+          if (faults.signedOut) throw new Error('interaction_required');
+          return `https://id.chromiumapp.org/#access_token=${new URL(url).searchParams.get('login_hint')}&expires_in=3600`;
+        },
+      },
+      runtime: { getPlatformInfo: async () => ({}), onMessage: event('message'), onStartup: event('startup'), onInstalled: event('installed') },
       alarms: {
         onAlarm: event('alarm'),
         get: async () => (alarm ? { name: 'gscai-daily' } : undefined),
@@ -66,6 +72,7 @@ function computer(start) {
     const fetch = async (url, options) => {
       alive();
       if (faults.offline) throw new Error('Failed to fetch');
+      if (url.includes('/userinfo')) return answer({ sub: options.headers.authorization.slice('Bearer '.length) });
       if (url.endsWith('/spreadsheets')) {
         const spreadsheetId = `sheet${Object.keys(sheets).length + 1}`;
         sheets[spreadsheetId] = [];

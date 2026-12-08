@@ -16,7 +16,7 @@ The extension works only on Google Search Console pages at search.google.com. Th
 
 It does not read passwords or cookies. Your browser attaches your Google cookies to the requests, as it does for any request from that page.
 
-If you schedule the daily export, it also handles an access token for Google Sheets, which Chrome issues after you allow it. The permission covers only files that the extension creates (scope drive.file).
+If you schedule the daily export, it also handles a short-lived access token for Google Sheets, which Google issues to the Search Console account of the export after you allow it. The permission covers only files that the extension creates (scope drive.file). The openid scope is used to check that the token belongs to that account. The token is kept in memory only.
 
 ## How it is used
 
@@ -26,7 +26,7 @@ The data is used only to show the comparison of Web and Generative AI performanc
 
 The data is processed in your browser. It is requested from search.google.com, over HTTPS, in your own signed-in session. The request tokens go nowhere else.
 
-Only if you schedule the daily export, performance data is sent over HTTPS to sheets.googleapis.com and written to a spreadsheet in your own Google Drive.
+Only if you schedule the daily export, performance data is sent over HTTPS to sheets.googleapis.com and written to a spreadsheet in your own Google Drive. For the access token the extension contacts accounts.google.com and openidconnect.googleapis.com.
 
 The developer receives no data. The extension has no server, no analytics and no advertising. Data is not sold, shared with third parties or used to determine creditworthiness or for lending.
 

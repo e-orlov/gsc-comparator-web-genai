@@ -14,10 +14,6 @@
   },
   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA1KswOxfONHEr6r5QKO1hgV2llb7rLbieCdZoz98cQlBxYs6xXS+z6epjaFOMwzOVkep4Ta7nK6sFo8JJEEmM+YeHwfidsVJ/ysY/kkNcQH6+fXiEH0MKozcEytCLh1s3kurJZleBgiuzKu8QEKs9BAsI6XelvpLojfqbBMzFhScISAv8IZhxTqRQJQETqADaNuIpm+RdgifrMn2Mt+PLMYH7cZHT49nGlZyLQBfPvUE0FfU2FLdMnM/1Kbl9doHFhkF2+TQeTYoyuZECbRCc1CtW3un29wi+ivTJi7xojXuMtFQakiiNuN84nWQn3ddAXPi4U/RAgHXwJ1//cWz90QIDAQAB",
   "permissions": ["alarms", "identity", "storage"],
-  "oauth2": {
-    "client_id": "175047471053-4ipnglidhvf5f7c09dtl511s5f2eidvh.apps.googleusercontent.com",
-    "scopes": ["https://www.googleapis.com/auth/drive.file"]
-  },
   "background": {
     "service_worker": "src/background.js"
   },

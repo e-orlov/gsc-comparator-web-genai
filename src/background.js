@@ -9,6 +9,11 @@
 
   const ALARM = 'gscai-daily';
   const SHEETS = 'https://sheets.googleapis.com/v4/spreadsheets';
+  // Access to Google Sheets comes from the web sign-in, for the same account as Search
+  // Console. Chrome's own sign-in plays no part. The client ID is a public value.
+  const CLIENT_ID = '175047471053-l0rma1cnasirv8pek1m0c742qvhr5npj.apps.googleusercontent.com';
+  const SCOPES = 'https://www.googleapis.com/auth/drive.file openid';
+  const SIGN_IN_AGAIN = 'No access to Google Sheets for the account of this export. Sign in to Search Console with it again.';
   const DAYS_PER_RUN = 10;   // keeps one run well within the lifetime of a service worker
   const WAIT_AFTER = 7;      // days: how long missing data counts as "not there yet"
   const NOT_OPENED = 'Search Console did not open. Check that this Chrome is still signed in to the property.';
@@ -38,23 +43,60 @@
     // Changes one job. A job that was stopped meanwhile stays stopped.
     const update = (id, change) => mutate((all) => (all[id] ? Object.assign(all[id], change) : null));
 
-    async function token(interactive) {
-      const result = await chrome.identity.getAuthToken({ interactive });
-      const value = typeof result === 'string' ? result : result?.token;
-      if (!value) throw new Error('Google did not grant access to Google Sheets.');
+    const tokens = new Map(); // account -> { value, expires }
+
+    // Asks Google for an access token of one account, by its ID. Silent unless interactive.
+    async function signIn(account, interactive) {
+      const url = `https://accounts.google.com/o/oauth2/v2/auth?${new URLSearchParams({
+        client_id: CLIENT_ID,
+        redirect_uri: chrome.identity.getRedirectURL(),
+        response_type: 'token',
+        scope: SCOPES,
+        login_hint: account,
+        ...(interactive ? {} : { prompt: 'none' }),
+      })}`;
+      // A service worker is stopped when idle; the user may take a while in that window.
+      const awake = interactive && setInterval(() => chrome.runtime.getPlatformInfo(), 20000);
+      let answer;
+      try {
+        answer = await chrome.identity.launchWebAuthFlow(interactive
+          ? { url, interactive: true }
+          : { url, interactive: false, abortOnLoadForNonInteractive: false, timeoutMsForNonInteractive: 15000 });
+      } finally {
+        if (awake) clearInterval(awake);
+      }
+      const result = new URLSearchParams(new URL(answer).hash.slice(1));
+      const value = result.get('access_token');
+      if (!value) throw new Error(`Google did not grant access to Google Sheets (${result.get('error') || 'no token'}).`);
+
+      // The hint is only a hint: check whose token this is before using it.
+      const who = await fetch('https://openidconnect.googleapis.com/v1/userinfo', { headers: { authorization: `Bearer ${value}` } });
+      if (!who.ok || (await who.json()).sub !== account) {
+        throw new Error('Access was granted for another Google account than the one of this Search Console.');
+      }
+      tokens.set(account, { value, expires: now().getTime() + (Number(result.get('expires_in')) || 3600) * 1000 });
       return value;
     }
 
-    async function sheets(path, body, retried) {
-      const access = await token(false);
+    async function token(account) {
+      const cached = tokens.get(account);
+      if (cached && cached.expires - now().getTime() > 60000) return cached.value;
+      return signIn(account, false).catch(() => { throw new Error(SIGN_IN_AGAIN); });
+    }
+
+    // For a new schedule: without a window where possible, with one where Google needs it.
+    const grant = (account) => token(account).catch(() => signIn(account, true));
+
+    async function sheets(account, path, body, retried) {
+      const access = await token(account);
       const response = await fetch(`${SHEETS}${path}`, {
         method: body ? 'POST' : 'GET',
         headers: { authorization: `Bearer ${access}`, 'content-type': 'application/json' },
         body: body ? JSON.stringify(body) : undefined,
       });
       if (response.status === 401 && !retried) {
-        await chrome.identity.removeCachedAuthToken({ token: access });
-        return sheets(path, body, true);
+        tokens.delete(account);
+        return sheets(account, path, body, true);
       }
       if (!response.ok) {
         const detail = await response.json().then((j) => j.error?.message, () => null);
@@ -63,11 +105,11 @@
       return response.json();
     }
 
-    const write = (job, requests) => sheets(`/${job.spreadsheetId}:batchUpdate`, { requests });
+    const write = (job, requests) => sheets(job.account, `/${job.spreadsheetId}:batchUpdate`, { requests });
 
     // Protects against writing a day twice, whatever happened to the stored state.
     async function alreadyWritten(job, day) {
-      const answer = await sheets(`/${job.spreadsheetId}/values/Totals!B2:B?valueRenderOption=UNFORMATTED_VALUE`);
+      const answer = await sheets(job.account, `/${job.spreadsheetId}/values/Totals!B2:B?valueRenderOption=UNFORMATTED_VALUE`);
       return (answer.values || []).some((row) => row[0] === schedule.serial(day));
     }
 
@@ -165,7 +207,11 @@
                 return;
               }
               if (!(await jobs())[id]) return;
-              await write(job, schedule.dayRequests(collected, now()));
+              // A failure that could not be logged then is logged with the next write.
+              const missed = job.unlogged
+                ? schedule.logRequests(new Date(job.unlogged.at), job.unlogged.day, 'failed', job.unlogged.message) : [];
+              await write(job, [...missed, ...schedule.dayRequests(collected, now())]);
+              if (missed.length) job = (await update(id, { unlogged: null })) || job;
             }
             job = await update(id, { lastDay: day, lastRun: { time: schedule.localTime(now()), ok: true, message: `Written up to ${day}.` } });
             if (!job) return;
@@ -179,7 +225,11 @@
           && previous.lastRun.message === failed.message && previous.lastRun.day === failed.day;
         await update(id, { lastRun: failed });
         // One line per problem and day in the log tab, not one per hour.
-        if (!repeat) await write(previous, schedule.logRequests(now(), day, 'failed', error.message)).catch(() => {});
+        if (!repeat) {
+          // Without a sign-in the sheet cannot be written either: remember the line.
+          await write(previous, schedule.logRequests(now(), day, 'failed', error.message))
+            .catch(() => update(id, { unlogged: previous.unlogged || { at: now().getTime(), day, message: error.message } }));
+        }
       }
     }
 
@@ -210,8 +260,8 @@
       const id = schedule.jobId(job);
       const all = await jobs();
       if (all[id]) return all[id];
-      await token(true);
-      const created = await sheets('', schedule.spreadsheetBody(job));
+      await grant(job.account);
+      const created = await sheets(job.account, '', schedule.spreadsheetBody(job));
       const saved = {
         account: job.account, resource: job.resource, prefix: job.prefix, query: job.query,
         spreadsheetId: created.spreadsheetId, lastDay: null, lastRun: null,

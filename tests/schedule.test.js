@@ -123,16 +123,24 @@ test('rows: dates as dates, shares as numbers, URLs never as formulas', () => {
 // open the property.
 function world({ time = '2026-12-08T13:00:00', collect, status = {}, accounts = { '': '111' }, owners = ['111'] } = {}) {
   let opened = '';
-  const log = { batches: [], opened: [], closed: 0, collected: [], interactive: 0, alarm: false };
+  const log = { batches: [], opened: [], closed: 0, collected: [], auth: [], interactive: 0, alarm: false };
   const sheets = {};
   const written = [];
   const store = {};
   let clock = at(time);
   const chrome = {
     storage: { local: { get: async () => structuredClone(store), set: async (v) => Object.assign(store, structuredClone(v)) } },
+    runtime: { getPlatformInfo: async () => ({}) },
     identity: {
-      getAuthToken: async ({ interactive }) => { if (interactive) log.interactive++; return { token: 'test-token' }; },
-      removeCachedAuthToken: async () => {},
+      getRedirectURL: () => 'https://id.chromiumapp.org/',
+      launchWebAuthFlow: async ({ url, interactive }) => {
+        const asked = new URL(url).searchParams;
+        if (status.signedOut) throw new Error('interaction_required');
+        if (!interactive && !status.consented) throw new Error('consent_required');
+        if (interactive) { log.interactive++; status.consented = true; }
+        log.auth.push(asked);
+        return `https://id.chromiumapp.org/#access_token=${status.grants || asked.get('login_hint')}&expires_in=3600`;
+      },
     },
     tabs: {
       create: async ({ url }) => { log.opened.push(url); opened = url; return { id: 7 }; },
@@ -156,6 +164,8 @@ function world({ time = '2026-12-08T13:00:00', collect, status = {}, accounts = 
   };
   const answer = (body) => ({ ok: true, status: 200, json: async () => body });
   const fetch = async (url, options) => {
+    const bearer = options.headers.authorization.slice('Bearer '.length);
+    if (url.includes('/userinfo')) return answer({ sub: bearer });
     if (url.endsWith('/spreadsheets')) {
       const spreadsheetId = `sheet${Object.keys(sheets).length + 1}`;
       sheets[spreadsheetId] = spreadsheetId === 'sheet1' ? written : [];
@@ -169,9 +179,12 @@ function world({ time = '2026-12-08T13:00:00', collect, status = {}, accounts = 
     if (totals) days.push(totals.appendCells.rows[0].values[1].userEnteredValue.numberValue);
     return answer({});
   };
-  const runner = createRunner({ chrome, fetch, now: () => clock, sleep: async () => {} });
-  return { runner, log, store, sheets, written, setTime: (t) => { clock = at(t); } };
+  const make = () => createRunner({ chrome, fetch, now: () => clock, sleep: async () => {} });
+  const runner = make();
+  return { make, runner, log, store, sheets, written, setTime: (t) => { clock = at(t); } };
 }
+
+const createRunnerAgain = (w) => w.make();
 
 const job = { account: '111', resource: 'sc-domain:example.com', prefix: '', query: '' };
 const dayNames = (written) => written.map((v) => schedule.addDays('1899-12-30', v));
@@ -214,7 +227,9 @@ test('data that is not there yet is waited for, not written', async () => {
 test('a lost sign-in is logged once a day and does not lose days', async () => {
   const state = { signedOut: true };
   const w = world({ status: state });
+  state.signedOut = false;
   await w.runner.start(job);
+  state.signedOut = true;
   await w.runner.runDue();
   await w.runner.runDue();
   assert.strictEqual(w.log.batches.length, 1, 'one log line');
@@ -290,6 +305,44 @@ test('an account that lost access to the property is reported', async () => {
   await w.runner.start(job);
   await w.runner.runDue();
   assert.match((await w.runner.status(job)).lastRun.message, /can no longer open/);
+});
+
+test('access comes from the web sign-in of the Search Console account', async () => {
+  const w = world();
+  await w.runner.start(job);
+  await w.runner.runDue();
+  const asked = w.log.auth[0];
+  assert.strictEqual(asked.get('login_hint'), '111');
+  assert.strictEqual(asked.get('client_id').endsWith('.apps.googleusercontent.com'), true);
+  assert.strictEqual(asked.get('scope'), 'https://www.googleapis.com/auth/drive.file openid');
+  assert.strictEqual(w.log.interactive, 1, 'one window, at the first schedule');
+});
+
+test('a token of another account is not used', async () => {
+  const w = world({ status: { grants: '222' } });
+  await assert.rejects(w.runner.start(job), /another Google account/);
+  assert.deepStrictEqual(Object.keys(w.sheets), []);
+  assert.strictEqual(await w.runner.status(job), null);
+});
+
+test('signed out: nothing can be written, the gap is logged once signed in again', async () => {
+  const state = {};
+  const w = world({ status: state });
+  await w.runner.start(job);
+  await w.runner.runDue();
+  state.signedOut = true;
+  w.setTime('2026-12-09T13:00:00');
+  const later = createRunnerAgain(w);
+  await later.runDue();
+  assert.strictEqual(w.written.length, 1);
+  assert.strictEqual(status(w).lastRun.ok, false);
+  state.signedOut = false;
+  w.setTime('2026-12-09T14:00:00');
+  await later.runDue();
+  assert.deepStrictEqual(dayNames(w.written), ['2026-12-05', '2026-12-06']);
+  const log = w.log.batches.at(-1).filter((r) => r.appendCells.sheetId === 3).flatMap(values);
+  assert.deepStrictEqual(log.map((row) => [row[0], row[2]]), [['2026-12-09 13:00', 'failed'], ['2026-12-09 14:00', 'ok']]);
+  assert.strictEqual(status(w).unlogged, null);
 });
 
 test('stopping ends the schedule and the alarm', async () => {

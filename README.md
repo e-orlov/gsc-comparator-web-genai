@@ -116,11 +116,11 @@ It downloads the table **Pages: Web vs. Generative AI**. The entry is not there 
 While the panel is open, the **Export** menu also has **Schedule daily export**. It creates a spreadsheet in your Google Drive and then appends one day of data at a time, for the property and the filters of the report at the moment you click. Changing the filters later does not change that export. Build a time series on it, for example in Looker Studio.
 
 - **Sign-in is needed, an open tab is not.** To read a day, the Google account of the export must be signed in to Search Console in this Chrome. It does not have to be the active or first one, and no Search Console tab needs to be open: the extension opens one in the background and closes it again.
-- **If nobody is signed in, the export of that day does not happen, but nothing is lost.** It writes `failed` to the Log tab, checks again every hour and, once you have signed in, writes all missed days one by one. So you can sign in whenever it suits you; the data simply arrives later.
+- **If nobody is signed in, the export of that day does not happen, but nothing is lost.** The list in the Export menu shows `(failed)`. The extension checks again every hour and, once you have signed in, writes all missed days one by one, with a line about the gap in the Log tab. So you can sign in whenever it suits you; the data simply arrives later.
 - **Chrome must be running**, for instance on a server. The export becomes due at 12:00 local time and is checked every hour. For each run the extension opens the report in a background tab and closes it again.
 - **Data is three days old.** Newer numbers can still change.
 - **Missed days are caught up**, each written on its own, oldest first. A new schedule starts with one day; it does not load older history.
-- **Sign-in.** The first time, Google asks you to allow access to the files this extension creates. The spreadsheet belongs to the account of your Chrome profile, which can differ from the account that is open in Search Console.
+- **Everything runs on your Search Console sign-in.** The first time, Google asks you to allow that account access to the files this extension creates. The spreadsheet belongs to the same account. Whether Chrome itself is signed in, and with which address, does not matter.
 - **An export belongs to the Google account it was created in.** It is listed only there. Signing out and in again, another order of accounts (`/u/1/` becoming `/u/0/`) or a restart do not change that: the export looks for its account among the signed-in ones and never uses another one, even with access to the same property. While that account is signed out, the export waits and says so in the Log tab.
 - Removing the extension deletes the schedules. Switching it off keeps them.
 - **Which exports run** is listed at the bottom of the **Export** menu for the open property, with their filters, whether the panel is open or not. Each line has **Open** for its spreadsheet and **Stop**, which asks for a second click. Hover a line to see the last run. Stopping keeps the spreadsheet; scheduling again starts a new one.
@@ -137,7 +137,7 @@ While the panel is open, the **Export** menu also has **Schedule daily export**.
 - **Pages** holds the top 1,000 URLs of the Web report and of the Generative AI report together. A URL missing from a list that was cut off has empty cells, not zeros. The Log tab says when that happened.
 - A spreadsheet holds at most 10 million cells. At 1,000 URLs a day that is about three years.
 
-Setting up your own build needs an OAuth client of the type "Chrome Extension" in a Google Cloud project with the Google Sheets API enabled, entered in `manifest.json` as `oauth2` with the scope `https://www.googleapis.com/auth/drive.file`.
+Setting up your own build needs a Google Cloud project with the Google Sheets API enabled and an OAuth client of the type "Web application" whose authorized redirect URI is `https://<extension id>.chromiumapp.org/`. Its client ID goes into `CLIENT_ID` in `src/background.js`; no client secret is used.
 
 ## Reading the numbers
 
