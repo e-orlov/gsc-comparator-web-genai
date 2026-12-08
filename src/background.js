@@ -24,8 +24,10 @@
   function createRunner({ chrome, fetch, now, sleep }) {
     let running = null;
 
-    // Keyed again on reading, so schedules stored under an older kind of key are still found.
+    // A schedule without an account can only be left over from a development build. It is
+    // dropped: taking it over could replace the schedule the account has for the same report.
     const jobs = async () => Object.fromEntries(Object.values((await chrome.storage.local.get('jobs')).jobs || {})
+      .filter((job) => job.account)
       .map((job) => [schedule.jobId(job), job]));
     // Changes the stored schedules one after the other, so that no change overwrites another
     // one made at the same time. edit() works on the object it gets and returns a result.
@@ -149,10 +151,10 @@
             if (++silent === 3) break;
             continue;
           }
-          if (job.account ? page.account === job.account : page.report) {
+          if (page.account === job.account) {
             if (!page.report) throw new Error(NO_ACCESS);
             keep = true;
-            return { tab, prefix, account: page.account };
+            return { tab, prefix };
           }
           // An unused number leads back to an account already seen: no more to try.
           if (seen.has(page.account) && prefix !== job.prefix && prefix !== '') break;
@@ -166,13 +168,13 @@
 
     // Opens the report, calls work(collect, found) and closes the tab again.
     async function withReport(job, day, work) {
-      const { tab, prefix, account } = await openReport(job, day);
+      const { tab, prefix } = await openReport(job, day);
       try {
         return await work(async (href) => {
           const answer = await chrome.tabs.sendMessage(tab.id, { type: 'gscai-collect', href });
           if (!answer?.ok) throw new Error(answer?.error || 'Search Console did not answer.');
           return answer.day;
-        }, { prefix, account });
+        }, { prefix });
       } finally {
         await chrome.tabs.remove(tab.id).catch(() => {});
       }
@@ -186,16 +188,8 @@
       let day = days[0];
       try {
         await withReport(job, day, async (collect, found) => {
-          // Remember where the account was found. A job from before accounts were
-          // recorded gets its account here, which also changes its key.
-          job = await mutate((all) => {
-            if (!all[id]) return null;
-            const moved = { ...all[id], prefix: found.prefix, account: all[id].account || found.account };
-            delete all[id];
-            id = schedule.jobId(moved);
-            all[id] = moved;
-            return { ...moved };
-          });
+          // Remember where the account was found.
+          job = await update(id, { prefix: found.prefix });
           if (!job) return;
           for (day of days) {
             // One day, one write.
@@ -287,15 +281,8 @@
       const alarm = await chrome.alarms.get(ALARM);
       const listed = await mutate((all) => {
         const own = [];
-        for (const [key, other] of Object.entries(all)) {
-          if (!job.account || other.resource !== job.resource) continue;
-          // Stored before accounts were recorded: it belongs to whoever sees it at its address.
-          if (!other.account && other.prefix === job.prefix) {
-            delete all[key];
-            other.account = job.account;
-            all[schedule.jobId(other)] = other;
-          }
-          if (other.account !== job.account) continue;
+        for (const other of Object.values(all)) {
+          if (other.account !== job.account || other.resource !== job.resource) continue;
           other.prefix = job.prefix;
           own.push(other);
         }

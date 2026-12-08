@@ -269,14 +269,6 @@ test('folders are exported side by side, each into its own spreadsheet', async (
   assert.strictEqual(w.log.alarm, true);
 });
 
-test('a schedule stored under the earlier key is still found', async () => {
-  const w = world();
-  const { account, ...old } = job;
-  w.store.jobs = { '|sc-domain:example.com': { ...old, spreadsheetId: 'sheet1', lastDay: '2026-12-05', lastRun: null } };
-  assert.deepStrictEqual((await w.runner.list(job)).map((j) => [j.account, j.spreadsheetId]), [[account, 'sheet1']]);
-  assert.strictEqual((await w.runner.status(job)).spreadsheetId, 'sheet1');
-});
-
 test('an export is listed only for the account that created it', async () => {
   const w = world();
   await w.runner.start(job);
@@ -367,6 +359,18 @@ test('an export without consent asks for it on request and then catches up', asy
   assert.strictEqual(w.log.interactive, 2);
   await worker.runDue();
   assert.deepStrictEqual(dayNames(w.written), ['2026-12-05']);
+});
+
+test('a leftover without an account never replaces the schedule of the account', async () => {
+  const w = world();
+  await w.runner.start(job);
+  const mine = status(w).spreadsheetId;
+  const { account, ...leftover } = status(w);
+  w.store.jobs['old key'] = { ...leftover, prefix: job.prefix, spreadsheetId: 'old-sheet' };
+  const listed = await w.runner.list(job);
+  assert.deepStrictEqual(listed.map((one) => one.spreadsheetId), [mine]);
+  await w.runner.runDue();
+  assert.deepStrictEqual(Object.values(w.store.jobs).map((one) => one.spreadsheetId), [mine]);
 });
 
 test('stopping ends the schedule and the alarm', async () => {
