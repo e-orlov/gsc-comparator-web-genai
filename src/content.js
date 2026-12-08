@@ -534,8 +534,9 @@
   // Missing on the demo page, and in a tab left over from before an extension reload.
   const extension = () => Boolean(globalThis.chrome?.runtime?.id);
 
-  async function ask(type) {
-    const answer = await chrome.runtime.sendMessage({ type, job: schedule.jobFromHref(location.href) });
+  // Without a job, the question is about the open report.
+  async function ask(type, job = schedule.jobFromHref(location.href)) {
+    const answer = await chrome.runtime.sendMessage({ type, job });
     if (!answer?.ok) throw new Error(answer?.error || 'The extension did not answer. Reload the page.');
     return answer.result;
   }
@@ -579,18 +580,14 @@
     await loadJobs();
   }
 
-  async function stopSchedule() {
+  async function stopSchedule({ resource, prefix, query }) {
     try {
-      await ask('gscai-stop');
+      await ask('gscai-stop', { resource, prefix, query });
       toast('Daily export stopped. The spreadsheet stays in your Google Drive.');
     } catch (error) {
       toast(`Could not stop the daily export: ${error.message}`);
     }
     await loadJobs();
-  }
-
-  function openSheet() {
-    window.open(`https://docs.google.com/spreadsheets/d/${encodeURIComponent(currentJob().spreadsheetId)}/edit`, '_blank', 'noopener');
   }
 
   if (extension()) {
@@ -615,19 +612,13 @@
       label: 'Export comparison', icon: 'AI', run: exportComparison,
       title: 'Download the table "Pages: Web vs. Generative AI" as CSV, all rows',
     }];
-    const job = extension() ? currentJob() : undefined;
-    if (job === undefined) return entries;
-    if (!job) {
+    // Only while no export runs with exactly these filters.
+    if (extension() && currentJob() === null) {
       entries.push({
         label: 'Schedule daily export', icon: '1d', run: startSchedule,
         title: 'Append one day per day to a Google Sheet, after 12:00, while Chrome is running',
       });
-      return entries;
     }
-    const last = job.lastRun;
-    const info = last ? `Last run ${last.time}: ${last.message}` : 'Not run yet';
-    entries.push({ label: `Open export sheet${last && !last.ok ? ' (failed)' : ''}`, icon: '↗', run: openSheet, title: info });
-    entries.push({ label: 'Stop daily export', icon: '■', run: stopSchedule, title: info });
     return entries;
   }
 
@@ -653,13 +644,39 @@
     return item;
   }
 
+  // A second click confirms: scheduling again would start a new spreadsheet.
+  function stopButton(job, name) {
+    const button = h('button', {
+      type: 'button',
+      class: 'gscai-stop',
+      'aria-label': `Stop ${name}`,
+      onclick: () => {
+        if (button.dataset.sure) {
+          stopSchedule(job);
+          return;
+        }
+        button.dataset.sure = 'yes';
+        button.textContent = 'Click again to stop';
+      },
+    }, 'Stop');
+    return button;
+  }
+
   // Below the entries: which daily exports run for this property, panel open or not.
   function scheduleBox(jobs) {
-    return h('div', { class: 'gscai-schedules', role: 'note', onclick: (event) => event.stopPropagation() },
+    return h('div', { class: 'gscai-schedules', role: 'group', 'aria-label': 'Active scheduled exports', onclick: (event) => event.stopPropagation() },
       h('strong', null, 'Active scheduled exports:'),
-      ...jobs.map((job, i) => h('div', {
-        title: job.lastRun ? `Last run ${job.lastRun.time}: ${job.lastRun.message}` : 'Not run yet',
-      }, `Export ${i + 1}: ${schedule.describeFilters(job.query)}${job.lastRun && !job.lastRun.ok ? ' (failed)' : ''}`)));
+      ...jobs.map((job, i) => {
+        const name = `Export ${i + 1}`;
+        return h('div', { title: job.lastRun ? `Last run ${job.lastRun.time}: ${job.lastRun.message}` : 'Not run yet' },
+          h('span', null, `${name}: ${schedule.describeFilters(job.query)}${job.lastRun && !job.lastRun.ok ? ' (failed)' : ''}`),
+          h('span', { class: 'gscai-schedule-actions' },
+            h('a', {
+              href: `https://docs.google.com/spreadsheets/d/${encodeURIComponent(job.spreadsheetId)}/edit`,
+              target: '_blank', rel: 'noopener noreferrer', 'aria-label': `Open the sheet of ${name}`,
+            }, 'Open'),
+            stopButton(job, name)));
+      }));
   }
 
   function addExportItem() {
@@ -674,7 +691,7 @@
       if (!wanted && !jobs.length) { added.forEach((i) => i.remove()); continue; }
       if (!visible(menu)) continue;
       const entries = wanted ? menuEntries() : [];
-      const signature = JSON.stringify([entries.map((e) => [e.label, e.title]), jobs.map((j) => [j.query, j.lastRun])]);
+      const signature = JSON.stringify([entries.map((e) => [e.label, e.title]), jobs.map((j) => [j.query, j.spreadsheetId, j.lastRun])]);
       if (!added.length || list.dataset.gscai !== signature) {
         added.forEach((i) => i.remove());
         list.dataset.gscai = signature;

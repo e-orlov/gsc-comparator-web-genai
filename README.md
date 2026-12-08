@@ -119,9 +119,8 @@ While the panel is open, the **Export** menu also has **Schedule daily export**.
 - **Data is three days old.** Newer numbers can still change.
 - **Missed days are caught up**, each written on its own, oldest first. A new schedule starts with one day; it does not load older history.
 - **Sign-in.** The first time, Google asks you to allow access to the files this extension creates. The spreadsheet belongs to the account of your Chrome profile, which can differ from the account that is open in Search Console. That Search Console account must stay signed in.
-- **Open export sheet** and **Stop daily export** replace the menu entry once a schedule exists. Hover them to see the last run. Stopping keeps the spreadsheet.
-- **Which exports run** is listed at the bottom of the **Export** menu for the open property, with their filters, whether the panel is open or not.
-- **One schedule per set of filters.** Filter the report by `/folder-1/` and schedule, then by `/folder-2/` and schedule again: each gets its own spreadsheet, with its own top 1,000 pages and its own totals. The spreadsheet name shows the filter, for example `example.com_folder-1_organic_genai_gsc_export`. To open or stop an export, set the same filters again.
+- **Which exports run** is listed at the bottom of the **Export** menu for the open property, with their filters, whether the panel is open or not. Each line has **Open** for its spreadsheet and **Stop**, which asks for a second click. Hover a line to see the last run. Stopping keeps the spreadsheet; scheduling again starts a new one.
+- **One schedule per set of filters.** Filter the report by `/folder-1/` and schedule, then by `/folder-2/` and schedule again: each gets its own spreadsheet, with its own top 1,000 pages and its own totals. The spreadsheet name shows the filter, for example `example.com_folder-1_organic_genai_gsc_export`.
 
 | Tab | Columns |
 |---|---|

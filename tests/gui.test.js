@@ -260,33 +260,40 @@ test('interface', { skip: findChrome() ? false : 'Chrome not found (set CHROME)'
       return [...document.querySelectorAll('.gscai-export')].every((e) => e.scrollWidth <= e.clientWidth
         && e.getBoundingClientRect().right <= menu.right && e.getBoundingClientRect().bottom <= menu.bottom);`), true, 'no label is cut off');
     await choose('Schedule daily export');
-    await has('Stop daily export');
-    assert.strictEqual((await entries()).length, 3);
+    const box = () => texts('.gscai-schedules div > span:first-child');
+    const rows = (n) => wait(`document.querySelectorAll('.gscai-schedules div').length === ${n}`, `${n} exports`);
+    await rows(1);
     assert.match(await text('.gscai-toast'), /Daily export is on for example\.com with the filters/);
     const sent = await run("return window.__sent.find((m) => m.type === 'gscai-schedule').job;");
     assert.deepStrictEqual(sent, { resource: 'sc-domain:example.com', prefix: '', query: 'page=*rental' });
-    const box = () => texts('.gscai-schedules div');
+    await wait("document.querySelectorAll('.gscai-export').length === 1", 'no second schedule for the same filters');
     assert.deepStrictEqual(await box(), ['Export 1: active filter "Page contains rental"']);
 
     // A second export without filters; the list shows both.
     await goTo('&num_of_days=28');
     await has('Schedule daily export');
     await choose('Schedule daily export');
-    await wait("document.querySelectorAll('.gscai-schedules div').length === 2", 'two exports');
+    await rows(2);
     assert.deepStrictEqual(await box(), ['Export 1: active filter "Page contains rental"', 'Export 2: no active filter']);
     assert.strictEqual(await text('.gscai-schedules strong'), 'Active scheduled exports:');
+    assert.strictEqual(await run("return document.querySelector('.gscai-schedules a').href;"), 'https://docs.google.com/spreadsheets/d/abc/edit');
 
-    // The list stays when the panel is closed; the export entries do not.
+    // With the panel closed the list stays, and any export can be stopped from it,
+    // whatever the filters of the report are.
     await press('Close comparison');
     await run('document.body.click();');
     await sleep(700);
     assert.strictEqual((await entries()).length, 0);
     assert.strictEqual((await box()).length, 2);
-    await click('.gscai-entry'); // no reload: the stand-in would forget its schedules
-    await has('Stop daily export');
-    await choose('Stop daily export');
-    await has('Schedule daily export');
-    assert.deepStrictEqual(await box(), ['Export 1: active filter "Page contains rental"']);
+    await click('.gscai-stop'); // the first one, with the rental filter
+    assert.strictEqual(await text('.gscai-stop'), 'Click again to stop');
+    await sleep(900);
+    assert.strictEqual((await box()).length, 2, 'one click stops nothing');
+    assert.strictEqual(await text('.gscai-stop'), 'Click again to stop');
+    await click('.gscai-stop');
+    await rows(1);
+    assert.deepStrictEqual(await box(), ['Export 1: no active filter']);
+    assert.match(await text('.gscai-toast'), /Daily export stopped/);
 
     const day = await run(`return await new Promise((resolve) => window.__listen(
       { type: 'gscai-collect', href: ${js(address('&start_date=20261120&end_date=20261120'))} }, null, resolve));`);
