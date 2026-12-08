@@ -62,6 +62,9 @@
 
   const siteName = (resource) => resource.replace(/^sc-domain:/, '').replace(/^https?:\/\//, '').replace(/\/+$/, '');
 
+  // For example example.com_organic_genai_gsc_export
+  const sheetTitle = (resource) => `${siteName(resource).replace(/[^\p{L}\p{N}.-]+/gu, '-')}_organic_genai_gsc_export`;
+
   // ---------- cells ----------
 
   const text = (v) => (v == null ? {} : { userEnteredValue: { stringValue: String(v) } });
@@ -106,7 +109,7 @@
   // A new spreadsheet with its three tabs and header rows. The grids are only as wide as
   // needed, because empty cells count towards the limit of a spreadsheet.
   const spreadsheetBody = (job) => ({
-    properties: { title: `${siteName(job.resource)} Web vs. Generative AI (daily)` },
+    properties: { title: sheetTitle(job.resource) },
     sheets: TABS.map((tab) => ({
       properties: { sheetId: tab.id, title: tab.title, gridProperties: { rowCount: 2, columnCount: tab.columns.length, frozenRowCount: 1 } },
       data: [{ rowData: [{ values: tab.columns.map(text) }] }],

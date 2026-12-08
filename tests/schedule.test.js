@@ -32,6 +32,13 @@ test('a schedule keeps account, property and filters, not dates or view settings
   assert.strictEqual(view.filters.length, 3);
 });
 
+test('the spreadsheet is named after the property', () => {
+  const title = (resource) => schedule.spreadsheetBody({ resource }).properties.title;
+  assert.strictEqual(title('sc-domain:example.com'), 'example.com_organic_genai_gsc_export');
+  assert.strictEqual(title('https://www.example.com/'), 'www.example.com_organic_genai_gsc_export');
+  assert.strictEqual(title('https://www.example.com/blog/'), 'www.example.com-blog_organic_genai_gsc_export');
+});
+
 test('a stored account prefix cannot leave Search Console', () => {
   const url = schedule.reportUrl({ prefix: '//evil.example', resource: 'sc-domain:example.com', query: '' }, '2026-12-05');
   assert.ok(url.startsWith('https://search.google.com/search-console/'));
