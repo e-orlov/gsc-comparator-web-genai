@@ -43,12 +43,19 @@
     const url = new URL(href);
     const prefix = (url.pathname.match(/^\/u\/\d+(?=\/)/) || [''])[0];
     const resource = url.searchParams.get('resource_id');
-    const filters = new URLSearchParams();
-    for (const [key, value] of url.searchParams) if (!NOT_FILTERS.test(key)) filters.append(key, value);
-    return { resource, prefix, query: filters.toString() };
+    return { resource, prefix, query: filterQuery(url.searchParams) };
   }
 
-  const jobId = (job) => `${job.prefix}|${job.resource}`;
+  // The filters in a fixed order, so that the same set is always recognised.
+  function filterQuery(params) {
+    const filters = [...new URLSearchParams(params)]
+      .filter(([key, value]) => !NOT_FILTERS.test(key) && !(key === 'search_type' && value.toUpperCase() === 'WEB'))
+      .sort(([a, x], [b, y]) => a.localeCompare(b) || x.localeCompare(y));
+    return new URLSearchParams(filters).toString();
+  }
+
+  // One schedule per account, property and set of filters.
+  const jobId = (job) => `${job.prefix}|${job.resource}|${filterQuery(job.query)}`;
 
   function reportUrl(job, day) {
     const prefix = /^(\/u\/\d+)?$/.test(job.prefix) ? job.prefix : '';
@@ -62,8 +69,21 @@
 
   const siteName = (resource) => resource.replace(/^sc-domain:/, '').replace(/^https?:\/\//, '').replace(/\/+$/, '');
 
-  // For example example.com_organic_genai_gsc_export
-  const sheetTitle = (resource) => `${siteName(resource).replace(/[^\p{L}\p{N}.-]+/gu, '-')}_organic_genai_gsc_export`;
+  const slug = (value) => value.replace(/[^\p{L}\p{N}.-]+/gu, '-').replace(/^-+|-+$/g, '');
+
+  // A short word for each filter: "*/folder-1/" becomes folder-1, "-blog" becomes not-blog.
+  function filterLabel(query) {
+    return [...new URLSearchParams(query)].map(([key, value]) => {
+      if (key === 'search_type') return value === 'WEB-MULTIMODAL' ? 'multimodal' : slug(value);
+      if (key !== 'page') return slug(value).toLowerCase();
+      const not = value[0] === '-' || value[0] === '_' ? 'not-' : '';
+      return not + (slug(value.slice(1).replace(/^https?:\/\/[^/]+/i, '')) || 'home');
+    }).join('_').slice(0, 60);
+  }
+
+  // For example example.com_folder-1_organic_genai_gsc_export
+  const sheetTitle = (job) => [slug(siteName(job.resource)), filterLabel(job.query || ''), 'organic_genai_gsc_export']
+    .filter(Boolean).join('_');
 
   // ---------- cells ----------
 
@@ -109,7 +129,7 @@
   // A new spreadsheet with its three tabs and header rows. The grids are only as wide as
   // needed, because empty cells count towards the limit of a spreadsheet.
   const spreadsheetBody = (job) => ({
-    properties: { title: sheetTitle(job.resource) },
+    properties: { title: sheetTitle(job) },
     sheets: TABS.map((tab) => ({
       properties: { sheetId: tab.id, title: tab.title, gridProperties: { rowCount: 2, columnCount: tab.columns.length, frozenRowCount: 1 } },
       data: [{ rowData: [{ values: tab.columns.map(text) }] }],

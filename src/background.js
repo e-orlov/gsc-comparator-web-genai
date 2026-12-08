@@ -16,7 +16,9 @@
   function createRunner({ chrome, fetch, now, sleep }) {
     let running = null;
 
-    const jobs = async () => (await chrome.storage.local.get('jobs')).jobs || {};
+    // Keyed again on reading, so schedules stored under an older kind of key are still found.
+    const jobs = async () => Object.fromEntries(Object.values((await chrome.storage.local.get('jobs')).jobs || {})
+      .map((job) => [schedule.jobId(job), job]));
     // Changes one job. A job that was stopped meanwhile stays stopped.
     async function update(id, change) {
       const all = await jobs();
@@ -129,7 +131,14 @@
     // All due exports, one after the other. Calls that overlap share one run.
     function runDue() {
       running ||= (async () => {
-        for (const id of Object.keys(await jobs())) await runJob(id);
+        const done = new Set();
+        // Looks again after each job: a schedule created during a run is part of it.
+        for (;;) {
+          const id = Object.keys(await jobs()).find((key) => !done.has(key));
+          if (!id) return;
+          done.add(id);
+          await runJob(id);
+        }
       })().finally(() => { running = null; });
       return running;
     }

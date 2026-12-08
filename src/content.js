@@ -542,11 +542,16 @@
 
   async function loadJob() {
     if (!extension()) return;
+    const asked = location.href;
+    let job;
     try {
-      state.job = await ask('gscai-status');
+      job = await ask('gscai-status');
     } catch {
-      state.job = undefined;
+      job = undefined;
     }
+    // The answer is for the filters that were set when asking.
+    if (schedule.jobId(schedule.jobFromHref(asked)) !== schedule.jobId(schedule.jobFromHref(location.href))) return;
+    state.job = job;
     addExportItem();
   }
 

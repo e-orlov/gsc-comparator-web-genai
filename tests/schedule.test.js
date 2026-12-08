@@ -23,7 +23,7 @@ test('a schedule keeps account, property and filters, not dates or view settings
   const job = schedule.jobFromHref('https://search.google.com/u/1/search-console/performance/search-analytics?resource_id=sc-domain%3Aexample.com&num_of_months=6&compare_date=PREV&breakdown=page&page=*rental&country=deu&search_type=WEB-MULTIMODAL');
   assert.strictEqual(job.prefix, '/u/1');
   assert.strictEqual(job.resource, 'sc-domain:example.com');
-  assert.strictEqual(job.query, 'page=*rental&country=deu&search_type=WEB-MULTIMODAL');
+  assert.strictEqual(job.query, 'country=deu&page=*rental&search_type=WEB-MULTIMODAL');
   const url = new URL(schedule.reportUrl(job, '2026-12-05'));
   assert.strictEqual(url.origin + url.pathname, 'https://search.google.com/u/1/search-console/performance/search-analytics');
   const view = data.parseView(url.href);
@@ -33,10 +33,21 @@ test('a schedule keeps account, property and filters, not dates or view settings
 });
 
 test('the spreadsheet is named after the property', () => {
-  const title = (resource) => schedule.spreadsheetBody({ resource }).properties.title;
+  const title = (resource, query = '') => schedule.spreadsheetBody({ resource, query }).properties.title;
   assert.strictEqual(title('sc-domain:example.com'), 'example.com_organic_genai_gsc_export');
   assert.strictEqual(title('https://www.example.com/'), 'www.example.com_organic_genai_gsc_export');
   assert.strictEqual(title('https://www.example.com/blog/'), 'www.example.com-blog_organic_genai_gsc_export');
+  assert.strictEqual(title('sc-domain:example.com', 'page=*/folder-1/'), 'example.com_folder-1_organic_genai_gsc_export');
+  assert.strictEqual(title('sc-domain:example.com', 'page=-https://www.example.com/blog/&country=deu'),
+    'example.com_not-blog_deu_organic_genai_gsc_export');
+});
+
+test('each set of filters is a schedule of its own, whatever the order', () => {
+  const id = (query) => schedule.jobId(schedule.jobFromHref(
+    `https://search.google.com/search-console/performance/search-analytics?resource_id=sc-domain%3Aexample.com${query}`));
+  assert.notStrictEqual(id('&page=*%2Ffolder-1%2F'), id('&page=*%2Ffolder-2%2F'));
+  assert.notStrictEqual(id('&page=*%2Ffolder-1%2F'), id(''));
+  assert.strictEqual(id('&page=*a&country=deu&num_of_days=7'), id('&country=deu&search_type=WEB&page=*a'));
 });
 
 test('a stored account prefix cannot leave Search Console', () => {
@@ -95,6 +106,7 @@ test('rows: dates as dates, shares as numbers, URLs never as formulas', () => {
 
 function world({ time = '2026-12-08T13:00:00', collect, status = {} } = {}) {
   const log = { batches: [], opened: [], closed: 0, collected: [], interactive: 0, alarm: false };
+  const sheets = {};
   const written = [];
   const store = {};
   let clock = at(time);
@@ -121,21 +133,26 @@ function world({ time = '2026-12-08T13:00:00', collect, status = {} } = {}) {
   };
   const answer = (body) => ({ ok: true, status: 200, json: async () => body });
   const fetch = async (url, options) => {
-    if (url.endsWith('/spreadsheets')) return answer({ spreadsheetId: 'sheet1' });
-    if (url.includes('/values/Totals')) return answer({ values: written.map((v) => [v]) });
+    if (url.endsWith('/spreadsheets')) {
+      const spreadsheetId = `sheet${Object.keys(sheets).length + 1}`;
+      sheets[spreadsheetId] = spreadsheetId === 'sheet1' ? written : [];
+      return answer({ spreadsheetId });
+    }
+    const days = sheets[url.match(/sheet\d+/)[0]];
+    if (url.includes('/values/Totals')) return answer({ values: days.map((v) => [v]) });
     const { requests } = JSON.parse(options.body);
     log.batches.push(requests);
     const totals = requests.find((r) => r.appendCells.sheetId === 2);
-    if (totals) written.push(totals.appendCells.rows[0].values[1].userEnteredValue.numberValue);
+    if (totals) days.push(totals.appendCells.rows[0].values[1].userEnteredValue.numberValue);
     return answer({});
   };
   const runner = createRunner({ chrome, fetch, now: () => clock, sleep: async () => {} });
-  return { runner, log, store, written, setTime: (t) => { clock = at(t); } };
+  return { runner, log, store, sheets, written, setTime: (t) => { clock = at(t); } };
 }
 
 const job = { resource: 'sc-domain:example.com', prefix: '', query: '' };
 const dayNames = (written) => written.map((v) => schedule.addDays('1899-12-30', v));
-const status = (w) => w.store.jobs['|sc-domain:example.com'];
+const status = (w) => w.store.jobs['|sc-domain:example.com|'];
 
 test('scheduling asks for access once, creates a sheet and writes one day', async () => {
   const w = world();
@@ -157,7 +174,7 @@ test('after a pause every missing day is written on its own, none twice', async 
   await Promise.all([w.runner.runDue(), w.runner.runDue()]);
   assert.deepStrictEqual(dayNames(w.written), ['2026-12-05', '2026-12-06', '2026-12-07', '2026-12-08']);
   assert.strictEqual(w.log.batches.length, 4, 'one request per day');
-  w.store.jobs['|sc-domain:example.com'].lastDay = '2026-12-06'; // stored state lost
+  w.store.jobs['|sc-domain:example.com|'].lastDay = '2026-12-06'; // stored state lost
   await w.runner.runDue();
   assert.strictEqual(w.written.length, 4);
 });
@@ -184,6 +201,30 @@ test('a lost sign-in is logged once a day and does not lose days', async () => {
   state.signedOut = false;
   await w.runner.runDue();
   assert.deepStrictEqual(dayNames(w.written), ['2026-12-05']);
+});
+
+test('folders are exported side by side, each into its own spreadsheet', async () => {
+  const w = world();
+  const first = { ...job, query: 'page=*folder-1' };
+  const second = { ...job, query: 'page=*folder-2' };
+  await w.runner.start(first);
+  const run = w.runner.runDue();
+  await w.runner.start(second); // created while the first one is running
+  await run;
+  await w.runner.runDue();
+  assert.deepStrictEqual(Object.keys(w.sheets), ['sheet1', 'sheet2']);
+  assert.deepStrictEqual(Object.values(w.sheets).map(dayNames), [['2026-12-05'], ['2026-12-05']]);
+  assert.ok(w.log.opened.some((url) => url.includes('page=*folder-2')));
+  await w.runner.stop(first);
+  assert.strictEqual(await w.runner.status(first), null);
+  assert.strictEqual((await w.runner.status(second)).spreadsheetId, 'sheet2');
+  assert.strictEqual(w.log.alarm, true);
+});
+
+test('a schedule stored under the earlier key is still found', async () => {
+  const w = world();
+  w.store.jobs = { '|sc-domain:example.com': { ...job, spreadsheetId: 'sheet1', lastDay: '2026-12-05', lastRun: null } };
+  assert.strictEqual((await w.runner.status(job)).spreadsheetId, 'sheet1');
 });
 
 test('stopping ends the schedule and the alarm', async () => {

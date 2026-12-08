@@ -113,14 +113,14 @@ It downloads the table **Pages: Web vs. Generative AI**. The entry is not there 
 
 ## Daily export to Google Sheets
 
-While the panel is open, the **Export** menu also has **Schedule daily export**. It creates a spreadsheet in your Google Drive and then appends one day of data at a time, for the property and the filters of the report at the moment you click. Build a time series on it, for example in Looker Studio.
+While the panel is open, the **Export** menu also has **Schedule daily export**. It creates a spreadsheet in your Google Drive and then appends one day of data at a time, for the property and the filters of the report at the moment you click. Changing the filters later does not change that export. Build a time series on it, for example in Looker Studio.
 
 - **Chrome must be running**, for instance on a server. The export becomes due at 12:00 local time and is checked every hour. For each run the extension opens the report in a background tab and closes it again.
 - **Data is three days old.** Newer numbers can still change.
 - **Missed days are caught up**, each written on its own, oldest first. A new schedule starts with one day; it does not load older history.
 - **Sign-in.** The first time, Google asks you to allow access to the files this extension creates. The spreadsheet belongs to the account of your Chrome profile, which can differ from the account that is open in Search Console. That Search Console account must stay signed in.
 - **Open export sheet** and **Stop daily export** replace the menu entry once a schedule exists. Hover them to see the last run. Stopping keeps the spreadsheet.
-- One schedule per property and account.
+- **One schedule per set of filters.** Filter the report by `/folder-1/` and schedule, then by `/folder-2/` and schedule again: each gets its own spreadsheet, with its own top 1,000 pages and its own totals. The spreadsheet name shows the filter, for example `example.com_folder-1_organic_genai_gsc_export`. To open or stop an export, set the same filters again.
 
 | Tab | Columns |
 |---|---|
