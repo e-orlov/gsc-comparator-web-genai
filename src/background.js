@@ -199,20 +199,23 @@
     return { start, stop, status, list, runDue, ensureAlarm, handle };
   }
 
-  if (root.chrome?.alarms) {
-    const chrome = root.chrome;
-    const runner = createRunner({
-      chrome,
-      fetch: (...args) => fetch(...args),
-      now: () => new Date(),
-      sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
-    });
+  // What wakes the export: the hourly alarm, the start of Chrome, an update of the extension.
+  function connect(chrome, runner) {
     const wake = () => runner.ensureAlarm().then(runner.runDue);
     chrome.runtime.onMessage.addListener(runner.handle);
-    chrome.alarms.onAlarm.addListener((alarm) => { if (alarm.name === ALARM) runner.runDue(); });
+    chrome.alarms.onAlarm.addListener((alarm) => (alarm.name === ALARM ? runner.runDue() : undefined));
     chrome.runtime.onStartup.addListener(wake);
     chrome.runtime.onInstalled.addListener(wake);
   }
 
-  if (typeof module !== 'undefined') module.exports = { createRunner };
+  if (root.chrome?.alarms) {
+    connect(root.chrome, createRunner({
+      chrome: root.chrome,
+      fetch: (...args) => fetch(...args),
+      now: () => new Date(),
+      sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+    }));
+  }
+
+  if (typeof module !== 'undefined') module.exports = { createRunner, connect };
 })(globalThis);

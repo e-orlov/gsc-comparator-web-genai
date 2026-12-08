@@ -196,6 +196,7 @@ node tests/screenshots.js
 ```
 
 - The first command runs the tests of the logic and the interface test (`tests/gui.test.js`).
+- `tests/outage.test.js` plays several days of the daily export hour by hour with a virtual clock: weekends off, a month off, a power cut during a write, no network, a lost alarm. Chrome and Google are stand-ins, so it checks the logic, not how a real Chrome wakes up.
 - The interface test loads the extension files on the demo page in your installed Chrome, headless and with a throwaway profile. It checks the dialog entry, the panel and its totals, the switches, the page table, the CSV export, date and page comparisons and the error messages. Without Chrome it is skipped; set `CHROME` to the browser's path if it is not found.
 - The interface test cannot notice that Google changed its page or its data format. After such a change, or before a release, check a real report as well.
 
