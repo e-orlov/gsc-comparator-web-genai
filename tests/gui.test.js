@@ -247,6 +247,8 @@ test('interface', { skip: findChrome() ? false : 'Chrome not found (set CHROME)'
             const at = jobs.findIndex((j) => j.query === m.job.query);
             if (m.type === 'gscai-schedule' && at < 0) jobs.push({ ...m.job, spreadsheetId: 'abc', lastRun: null });
             if (m.type === 'gscai-stop' && at >= 0) jobs.splice(at, 1);
+            if (window.__needsAccess && at >= 0) jobs[at].lastRun = { time: 't', ok: false, message: 'm', needsAccess: true };
+            if (m.type === 'gscai-allow') { window.__needsAccess = false; jobs.forEach((j) => { j.lastRun = null; }); }
             return { ok: true, result: jobs.slice() };
           } };`,
     });
@@ -305,6 +307,16 @@ test('interface', { skip: findChrome() ? false : 'Chrome not found (set CHROME)'
     await rows(1);
     assert.deepStrictEqual(await box(), ['Export 1: no active filter']);
     assert.match(await text('.gscai-toast'), /Daily export stopped/);
+
+    // An export that has no access offers to ask for it.
+    assert.strictEqual(await count('.gscai-allow'), 0);
+    await run('window.__needsAccess = true; document.body.click();');
+    await goTo('&num_of_days=28');
+    await run('document.body.click();');
+    await wait("document.querySelector('.gscai-allow')", 'the Allow access button');
+    await click('.gscai-allow');
+    await wait("!document.querySelector('.gscai-allow')", 'access granted');
+    assert.strictEqual(await run("return window.__sent.filter((m) => m.type === 'gscai-allow').length;"), 1);
 
     const day = await run(`return await new Promise((resolve) => window.__listen(
       { type: 'gscai-collect', href: ${js(address('&start_date=20261120&end_date=20261120'))} }, null, resolve));`);

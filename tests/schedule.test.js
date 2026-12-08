@@ -345,6 +345,22 @@ test('signed out: nothing can be written, the gap is logged once signed in again
   assert.strictEqual(status(w).unlogged, null);
 });
 
+test('an export without consent asks for it on request and then catches up', async () => {
+  const state = {};
+  const w = world({ status: state });
+  await w.runner.start(job);
+  state.consented = false; // for instance a new OAuth client, or access removed in the account
+  const worker = w.make();
+  await worker.runDue();
+  assert.strictEqual(w.written.length, 0);
+  assert.strictEqual(status(w).lastRun.needsAccess, true);
+  assert.strictEqual(w.log.interactive, 1, 'no window without a click');
+  await worker.allow(job);
+  assert.strictEqual(w.log.interactive, 2);
+  await worker.runDue();
+  assert.deepStrictEqual(dayNames(w.written), ['2026-12-05']);
+});
+
 test('stopping ends the schedule and the alarm', async () => {
   const w = world();
   await w.runner.start(job);

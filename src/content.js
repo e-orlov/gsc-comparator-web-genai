@@ -649,6 +649,17 @@
     return item;
   }
 
+  async function allowAccess({ account, resource, prefix, query }) {
+    toast('Asking Google for access\u2026', true);
+    try {
+      await ask('gscai-allow', { account, resource, prefix, query });
+      toast('Access granted. The missing days are being written now.');
+    } catch (error) {
+      toast(`Access was not granted: ${error.message}`);
+    }
+    await loadJobs();
+  }
+
   // A second click confirms: scheduling again would start a new spreadsheet.
   function stopButton(job, name) {
     const button = h('button', {
@@ -681,7 +692,8 @@
               href: schedule.sheetUrl(job.spreadsheetId, location.href),
               target: '_blank', rel: 'noopener noreferrer', 'aria-label': `Open the sheet of ${name}`,
             }, 'Open'),
-            stopButton(job, name)));
+            stopButton(job, name),
+            job.lastRun?.needsAccess ? h('button', { type: 'button', class: 'gscai-allow', onclick: () => allowAccess(job) }, 'Allow access') : null));
       }));
   }
 

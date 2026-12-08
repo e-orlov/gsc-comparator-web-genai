@@ -13,7 +13,7 @@
   // Console. Chrome's own sign-in plays no part. The client ID is a public value.
   const CLIENT_ID = '175047471053-l0rma1cnasirv8pek1m0c742qvhr5npj.apps.googleusercontent.com';
   const SCOPES = 'https://www.googleapis.com/auth/drive.file openid';
-  const SIGN_IN_AGAIN = 'No access to Google Sheets for the account of this export. Sign in to Search Console with it again.';
+  const SIGN_IN_AGAIN = 'No access to Google Sheets for the account of this export. Click "Allow access", and sign in to Search Console if asked.';
   const DAYS_PER_RUN = 10;   // keeps one run well within the lifetime of a service worker
   const WAIT_AFTER = 7;      // days: how long missing data counts as "not there yet"
   const NOT_OPENED = 'Search Console did not open. Check that this Chrome is still signed in to the property.';
@@ -220,7 +220,10 @@
       } catch (error) {
         const previous = (await jobs())[id];
         if (!previous) return;
-        const failed = { time: schedule.localTime(now()), ok: false, message: error.message, day: schedule.localDay(now()) };
+        const failed = {
+          time: schedule.localTime(now()), ok: false, message: error.message, day: schedule.localDay(now()),
+          needsAccess: error.message === SIGN_IN_AGAIN,
+        };
         const repeat = previous.lastRun && !previous.lastRun.ok
           && previous.lastRun.message === failed.message && previous.lastRun.day === failed.day;
         await update(id, { lastRun: failed });
@@ -299,25 +302,32 @@
       });
     }
 
+    // Shows Google's window again for an export that lost, or never had, its access.
+    async function allow(job) {
+      await grant(job.account);
+      await update(schedule.jobId(job), { lastRun: null });
+    }
+
     function handle(message, sender, respond) {
       const actions = {
         'gscai-schedule': () => start(message.job),
         'gscai-stop': () => stop(message.job),
         'gscai-list': () => list(message.job),
+        'gscai-allow': () => allow(message.job),
       };
       const action = actions[message?.type];
       if (!action) return false;
       action().then(
         (result) => {
           respond({ ok: true, result: result || null });
-          if (message.type === 'gscai-schedule') runDue();
+          if (message.type === 'gscai-schedule' || message.type === 'gscai-allow') runDue();
         },
         (error) => respond({ ok: false, error: error.message }),
       );
       return true; // the answer comes later
     }
 
-    return { start, stop, status, list, runDue, ensureAlarm, handle };
+    return { start, stop, status, list, allow, runDue, ensureAlarm, handle };
   }
 
   // What wakes the export: the hourly alarm, the start of Chrome, an update of the extension.
