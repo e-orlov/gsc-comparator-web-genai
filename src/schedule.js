@@ -97,7 +97,7 @@
   // The spreadsheet, opened as the account of the Search Console page that links to it.
   // Without this, Google Docs takes the first signed-in account, whoever that is.
   function sheetUrl(spreadsheetId, reportHref) {
-    const number = (new URL(reportHref).pathname.match(/^/u/(d+)//) || [])[1] || '0';
+    const number = (new URL(reportHref).pathname.match(/^\/u\/(\d+)\//) || [])[1] || '0';
     return `https://docs.google.com/spreadsheets/d/${encodeURIComponent(spreadsheetId)}/edit?authuser=${number}`;
   }
 
