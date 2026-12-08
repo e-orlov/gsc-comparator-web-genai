@@ -694,7 +694,8 @@
       },
       h('h2', { id: 'gscai-consent-title' }, 'Google will ask for access once'),
       h('p', null, 'The daily export writes to a spreadsheet in your Google Drive. Being signed in to Search Console does not include that permission.'),
-      h('p', null, 'In the window that opens, use the account of this Search Console. If Google shows a checkbox for Google Drive files, tick it. Then click Continue there.'),
+      h('p', null, 'In the window that opens, use the account of this Search Console. ',
+        h('strong', null, 'If Google shows a checkbox for Google Drive files, tick it.'), ' Then click Continue there.'),
       h('p', null, 'The extension can reach only the files it creates itself.'),
       status,
       h('div', { class: 'gscai-consent-actions' }, cancel, go));
