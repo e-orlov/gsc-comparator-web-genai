@@ -50,6 +50,13 @@ test('each set of filters is a schedule of its own, whatever the order', () => {
   assert.strictEqual(id('&page=*a&country=deu&num_of_days=7'), id('&country=deu&search_type=WEB&page=*a'));
 });
 
+test('filters are described in words', () => {
+  assert.strictEqual(schedule.describeFilters(''), 'no active filter');
+  assert.strictEqual(schedule.describeFilters('page=*/kontakt/'), 'active filter "Page contains /kontakt/"');
+  assert.strictEqual(schedule.describeFilters('country=deu&device=MOBILE&page=-blog&search_type=WEB-MULTIMODAL'),
+    'active filter "Country = deu, Device = mobile, Page does not contain blog, Search type = Web: multimodal"');
+});
+
 test('a stored account prefix cannot leave Search Console', () => {
   const url = schedule.reportUrl({ prefix: '//evil.example', resource: 'sc-domain:example.com', query: '' }, '2026-12-05');
   assert.ok(url.startsWith('https://search.google.com/search-console/'));
@@ -218,6 +225,8 @@ test('folders are exported side by side, each into its own spreadsheet', async (
   await w.runner.stop(first);
   assert.strictEqual(await w.runner.status(first), null);
   assert.strictEqual((await w.runner.status(second)).spreadsheetId, 'sheet2');
+  assert.deepStrictEqual((await w.runner.list(job)).map((j) => j.query), ['page=*folder-2']);
+  assert.deepStrictEqual(await w.runner.list({ ...job, resource: 'sc-domain:other.example' }), []);
   assert.strictEqual(w.log.alarm, true);
 });
 

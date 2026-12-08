@@ -32,7 +32,7 @@
     info: false, // is the explanation box open
     set: 0, // page comparison: which set of URLs the table shows
     setPages: [], // page comparison: tables, loaded on request
-    job: undefined, // daily export of this property: undefined unknown, null none
+    jobs: undefined, // daily exports of this property and account: { of, list }
   };
   let panel = null;
   let hiddenCard = null;
@@ -145,8 +145,8 @@
 
   async function refresh() {
     const id = ++state.request;
-    Object.assign(state, { loading: true, error: null, result: null, pages: null, set: 0, setPages: [], job: undefined });
-    loadJob();
+    Object.assign(state, { loading: true, error: null, result: null, pages: null, set: 0, setPages: [] });
+    loadJobs();
     state.pageView.page = 0;
     render();
     try {
@@ -537,21 +537,31 @@
   async function ask(type) {
     const answer = await chrome.runtime.sendMessage({ type, job: schedule.jobFromHref(location.href) });
     if (!answer?.ok) throw new Error(answer?.error || 'The extension did not answer. Reload the page.');
-    return answer.job;
+    return answer.result;
   }
 
-  async function loadJob() {
-    if (!extension()) return;
-    const asked = location.href;
-    let job;
+  const propertyKey = () => {
+    const { prefix, resource } = schedule.jobFromHref(location.href);
+    return `${prefix}|${resource}`;
+  };
+  // The schedules of the property that is open, or undefined while they are unknown.
+  const activeJobs = () => (state.jobs?.of === propertyKey() ? state.jobs.list : undefined);
+  // The schedule with exactly the filters of the open report, null if there is none.
+  const currentJob = () => {
+    const list = activeJobs();
+    if (!list) return undefined;
+    const id = schedule.jobId(schedule.jobFromHref(location.href));
+    return list.find((job) => schedule.jobId(job) === id) || null;
+  };
+
+  async function loadJobs() {
+    if (!extension() || !REPORT_PATH.test(location.pathname)) return;
+    const of = propertyKey();
     try {
-      job = await ask('gscai-status');
+      state.jobs = { of, list: await ask('gscai-list') };
     } catch {
-      job = undefined;
+      state.jobs = undefined;
     }
-    // The answer is for the filters that were set when asking.
-    if (schedule.jobId(schedule.jobFromHref(asked)) !== schedule.jobId(schedule.jobFromHref(location.href))) return;
-    state.job = job;
     addExportItem();
   }
 
@@ -559,29 +569,28 @@
     try {
       const view = data.parseView(location.href);
       if (view.pageSets) throw new Error('Turn off the page comparison first.');
-      toast('Setting up the daily export…', true);
-      state.job = await ask('gscai-schedule');
+      toast('Setting up the daily export\u2026', true);
+      await ask('gscai-schedule');
       const filters = view.filtered ? ' with the filters of this report' : '';
       toast(`Daily export is on for ${schedule.siteName(view.resource)}${filters}. The first day is being written now.`);
     } catch (error) {
       toast(`Daily export failed: ${error.message}`);
     }
-    addExportItem();
+    await loadJobs();
   }
 
   async function stopSchedule() {
     try {
       await ask('gscai-stop');
-      state.job = null;
       toast('Daily export stopped. The spreadsheet stays in your Google Drive.');
     } catch (error) {
       toast(`Could not stop the daily export: ${error.message}`);
     }
-    addExportItem();
+    await loadJobs();
   }
 
   function openSheet() {
-    window.open(`https://docs.google.com/spreadsheets/d/${encodeURIComponent(state.job.spreadsheetId)}/edit`, '_blank', 'noopener');
+    window.open(`https://docs.google.com/spreadsheets/d/${encodeURIComponent(currentJob().spreadsheetId)}/edit`, '_blank', 'noopener');
   }
 
   if (extension()) {
@@ -606,15 +615,16 @@
       label: 'Export comparison', icon: 'AI', run: exportComparison,
       title: 'Download the table "Pages: Web vs. Generative AI" as CSV, all rows',
     }];
-    if (!extension() || state.job === undefined) return entries;
-    if (!state.job) {
+    const job = extension() ? currentJob() : undefined;
+    if (job === undefined) return entries;
+    if (!job) {
       entries.push({
         label: 'Schedule daily export', icon: '1d', run: startSchedule,
         title: 'Append one day per day to a Google Sheet, after 12:00, while Chrome is running',
       });
       return entries;
     }
-    const last = state.job.lastRun;
+    const last = job.lastRun;
     const info = last ? `Last run ${last.time}: ${last.message}` : 'Not run yet';
     entries.push({ label: `Open export sheet${last && !last.ok ? ' (failed)' : ''}`, icon: '↗', run: openSheet, title: info });
     entries.push({ label: 'Stop daily export', icon: '■', run: stopSchedule, title: info });
@@ -643,21 +653,32 @@
     return item;
   }
 
+  // Below the entries: which daily exports run for this property, panel open or not.
+  function scheduleBox(jobs) {
+    return h('div', { class: 'gscai-schedules', role: 'note', onclick: (event) => event.stopPropagation() },
+      h('strong', null, 'Active scheduled exports:'),
+      ...jobs.map((job, i) => h('div', {
+        title: job.lastRun ? `Last run ${job.lastRun.time}: ${job.lastRun.message}` : 'Not run yet',
+      }, `Export ${i + 1}: ${schedule.describeFilters(job.query)}${job.lastRun && !job.lastRun.ok ? ' (failed)' : ''}`)));
+  }
+
   function addExportItem() {
-    const wanted = state.active && REPORT_PATH.test(location.pathname);
+    const onReport = REPORT_PATH.test(location.pathname);
+    const wanted = state.active && onReport;
     for (const menu of document.querySelectorAll('[role="menu"]')) {
       const native = [...menu.querySelectorAll('[role="menuitem"]:not(.gscai-export)')];
       if (!native.some((i) => /CSV/.test(i.textContent)) || !native.some((i) => /Excel/.test(i.textContent))) continue;
       const list = native[0].parentElement;
-      const items = [...list.querySelectorAll('.gscai-export')];
-      if (!wanted) { items.forEach((i) => i.remove()); continue; }
+      const added = [...list.querySelectorAll('.gscai-export, .gscai-schedules')];
+      const jobs = (onReport && extension() && activeJobs()) || [];
+      if (!wanted && !jobs.length) { added.forEach((i) => i.remove()); continue; }
       if (!visible(menu)) continue;
-      const entries = menuEntries();
-      const signature = entries.map((e) => `${e.label}|${e.title}`).join('\n');
-      if (!items.length || list.dataset.gscai !== signature) {
-        items.forEach((i) => i.remove());
+      const entries = wanted ? menuEntries() : [];
+      const signature = JSON.stringify([entries.map((e) => [e.label, e.title]), jobs.map((j) => [j.query, j.lastRun])]);
+      if (!added.length || list.dataset.gscai !== signature) {
+        added.forEach((i) => i.remove());
         list.dataset.gscai = signature;
-        list.append(...entries.map((entry) => menuItem(list, entry)));
+        list.append(...entries.map((entry) => menuItem(list, entry)), ...(jobs.length ? [scheduleBox(jobs)] : []));
       }
       // The menu is sized for the native entries only, so it has to grow.
       for (let node = list.parentElement; node && node !== menu.parentElement; node = node.parentElement) {
@@ -729,7 +750,7 @@
 
   // The menu opens on a click; look for it right after, not only on the next tick.
   document.addEventListener('click', () => {
-    if (state.active) loadJob(); // the status may have changed in the background
+    loadJobs(); // they may have changed in the background
     for (const delay of [0, 80, 250]) setTimeout(addExportItem, delay);
   }, true);
 

@@ -81,6 +81,18 @@
     }).join('_').slice(0, 60);
   }
 
+  const PAGE_OPERATORS = { '!': 'is', '*': 'contains', '-': 'does not contain', '~': 'matches regex', _: 'does not match regex' };
+
+  // The filters of a schedule in words, for the list of active exports.
+  function describeFilters(query) {
+    const words = [...new URLSearchParams(query)].map(([key, value]) => {
+      if (key === 'page') return `Page ${PAGE_OPERATORS[value[0]] || '='} ${value.slice(1)}`;
+      if (key === 'search_type') return `Search type = ${value === 'WEB-MULTIMODAL' ? 'Web: multimodal' : value}`;
+      return `${key[0].toUpperCase()}${key.slice(1)} = ${value.toLowerCase()}`;
+    });
+    return words.length ? `active filter "${words.join(', ')}"` : 'no active filter';
+  }
+
   // For example example.com_folder-1_organic_genai_gsc_export
   const sheetTitle = (job) => [slug(siteName(job.resource)), filterLabel(job.query || ''), 'organic_genai_gsc_export']
     .filter(Boolean).join('_');
@@ -138,7 +150,7 @@
 
   const api = {
     FINAL_AFTER_DAYS, TABS, targetDay, pendingDays, addDays, age, localDay, localTime, serial,
-    jobFromHref, jobId, reportUrl, siteName, dayRequests, logRequests, spreadsheetBody,
+    jobFromHref, jobId, reportUrl, siteName, describeFilters, dayRequests, logRequests, spreadsheetBody,
   };
   root.GSCAI = Object.assign(root.GSCAI || {}, { schedule: api });
   if (typeof module !== 'undefined') module.exports = api;

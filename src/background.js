@@ -174,17 +174,21 @@
 
     const status = async (job) => (await jobs())[schedule.jobId(job)] || null;
 
+    // All schedules of one property and account, in the order they were created.
+    const list = async (job) => Object.values(await jobs())
+      .filter((other) => other.resource === job.resource && other.prefix === job.prefix);
+
     function handle(message, sender, respond) {
       const actions = {
         'gscai-schedule': () => start(message.job),
         'gscai-stop': () => stop(message.job),
-        'gscai-status': () => status(message.job),
+        'gscai-list': () => list(message.job),
       };
       const action = actions[message?.type];
       if (!action) return false;
       action().then(
-        (job) => {
-          respond({ ok: true, job: job || null });
+        (result) => {
+          respond({ ok: true, result: result || null });
           if (message.type === 'gscai-schedule') runDue();
         },
         (error) => respond({ ok: false, error: error.message }),
@@ -192,7 +196,7 @@
       return true; // the answer comes later
     }
 
-    return { start, stop, status, runDue, ensureAlarm, handle };
+    return { start, stop, status, list, runDue, ensureAlarm, handle };
   }
 
   if (root.chrome?.alarms) {
