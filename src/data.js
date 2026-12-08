@@ -374,6 +374,13 @@
     return tokens;
   }
 
+  // The permanent ID of the Google account that this Search Console page belongs to.
+  function accountId(doc) {
+    const source = [...doc.scripts].map((s) => s.textContent).find((t) => t.includes('WIZ_global_data'));
+    const found = source && source.match(/"S06Grb":"(\d+)"/);
+    return found ? found[1] : null;
+  }
+
   async function call(rpcId, args) {
     const t = pageTokens(document);
     // The base path must stay on this origin.
@@ -480,7 +487,7 @@
   }
 
   const api = {
-    loadDay, dayData,
+    loadDay, dayData, accountId,
     UnsupportedView, parseView, buildArgs, parseResponse, merge, value, totals, periodChange, load,
     buildTableArgs, parseTable, tableRange, pagePlan, joinPages, alignDays, loadSetPages, pageValue, pageChange, loadPages,
   };

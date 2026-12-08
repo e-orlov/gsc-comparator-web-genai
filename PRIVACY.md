@@ -11,6 +11,7 @@ The extension works only on Google Search Console pages at search.google.com. Th
 - the address of the open report, which names the property, the dates and the filters;
 - parts of the page, so that it can add its option, panel and export entry;
 - the request tokens contained in the Search Console page, which are needed to request data;
+- the numeric ID of the signed-in Google account, as contained in that page, so that a scheduled export stays with its account;
 - the performance data of the open property: clicks, impressions, CTR, position, dates and page URLs.
 
 It does not read passwords or cookies. Your browser attaches your Google cookies to the requests, as it does for any request from that page.
@@ -31,7 +32,7 @@ The developer receives no data. The extension has no server, no analytics and no
 
 ## Storage
 
-Without a scheduled export the extension stores nothing in your browser, and data it has loaded is gone when you reload or close the tab. With one, the browser stores the property, the filters, the ID of the spreadsheet and the date and result of the last run, until you stop the export or remove the extension.
+Without a scheduled export the extension stores nothing in your browser, and data it has loaded is gone when you reload or close the tab. With one, the browser stores the numeric ID of the Google account, the property, the filters, the ID of the spreadsheet and the date and result of the last run, until you stop the export or remove the extension.
 
 A CSV file is saved to your downloads folder only when you export it. CSV files and spreadsheets stay under your control; removing the extension does not delete them.
 

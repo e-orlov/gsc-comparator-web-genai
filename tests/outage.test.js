@@ -9,7 +9,7 @@ const { createRunner, connect } = require('../src/background.js');
 const HOUR = 3600000;
 const at = (text) => new Date(`${text}:00`); // local time
 const stamp = (date) => schedule.localTime(date);
-const job = { resource: 'sc-domain:example.com', prefix: '', query: '' };
+const job = { account: '111', resource: 'sc-domain:example.com', prefix: '', query: '' };
 const days = (from, to) => {
   const list = [];
   for (let day = from; day <= to; day = schedule.addDays(day, 1)) list.push(day);
@@ -53,7 +53,7 @@ function computer(start) {
         update: async () => {},
         remove: async () => {},
         sendMessage: async (id, message) => {
-          if (message.type === 'gscai-ping') return faults.signedOut ? undefined : { ok: true };
+          if (message.type === 'gscai-ping') return faults.signedOut ? undefined : { ok: true, account: '111', report: true };
           alive();
           const day = new URL(message.href).searchParams.get('start_date').replace(/(....)(..)(..)/, '$1-$2-$3');
           // Search Console has a day only some time after it is over.
@@ -126,7 +126,7 @@ function computer(start) {
 
   const written = (sheet = 'sheet1') => sheets[sheet].map((row) => row.day);
   const when = (day) => sheets.sheet1.find((row) => row.day === day).written;
-  const lastRun = () => store.jobs['|sc-domain:example.com|'].lastRun;
+  const lastRun = () => store.jobs['111|sc-domain:example.com|'].lastRun;
   return { switchOn, switchOff, disable, enable, until, add, written, when, lastRun, logs, faults, sheets };
 }
 

@@ -111,7 +111,10 @@ test('rows: dates as dates, shares as numbers, URLs never as formulas', () => {
 
 // ---------- the service worker, with stand-ins for Chrome and Google ----------
 
-function world({ time = '2026-12-08T13:00:00', collect, status = {} } = {}) {
+// accounts: which Google account each address number leads to today. owners: who may
+// open the property.
+function world({ time = '2026-12-08T13:00:00', collect, status = {}, accounts = { '': '111' }, owners = ['111'] } = {}) {
+  let opened = '';
   const log = { batches: [], opened: [], closed: 0, collected: [], interactive: 0, alarm: false };
   const sheets = {};
   const written = [];
@@ -124,11 +127,16 @@ function world({ time = '2026-12-08T13:00:00', collect, status = {} } = {}) {
       removeCachedAuthToken: async () => {},
     },
     tabs: {
-      create: async ({ url }) => { log.opened.push(url); return { id: 7 }; },
+      create: async ({ url }) => { log.opened.push(url); opened = url; return { id: 7 }; },
       update: async () => {},
       remove: async () => { log.closed++; },
       sendMessage: async (id, message) => {
-        if (message.type === 'gscai-ping') return status.signedOut ? undefined : { ok: true };
+        if (message.type === 'gscai-ping') {
+          if (status.signedOut) return undefined;
+          const prefix = (new URL(opened).pathname.match(/^\/u\/\d+/) || [''])[0];
+          const account = accounts[prefix] || accounts['']; // an unused number leads to the first
+          return { ok: true, account, report: owners.includes(account) };
+        }
         const day = new URL(message.href).searchParams.get('start_date').replace(/(....)(..)(..)/, '$1-$2-$3');
         log.collected.push(day);
         const number = { clicks: 1, impressions: 2 };
@@ -157,9 +165,9 @@ function world({ time = '2026-12-08T13:00:00', collect, status = {} } = {}) {
   return { runner, log, store, sheets, written, setTime: (t) => { clock = at(t); } };
 }
 
-const job = { resource: 'sc-domain:example.com', prefix: '', query: '' };
+const job = { account: '111', resource: 'sc-domain:example.com', prefix: '', query: '' };
 const dayNames = (written) => written.map((v) => schedule.addDays('1899-12-30', v));
-const status = (w) => w.store.jobs['|sc-domain:example.com|'];
+const status = (w) => w.store.jobs['111|sc-domain:example.com|'];
 
 test('scheduling asks for access once, creates a sheet and writes one day', async () => {
   const w = world();
@@ -181,7 +189,7 @@ test('after a pause every missing day is written on its own, none twice', async 
   await Promise.all([w.runner.runDue(), w.runner.runDue()]);
   assert.deepStrictEqual(dayNames(w.written), ['2026-12-05', '2026-12-06', '2026-12-07', '2026-12-08']);
   assert.strictEqual(w.log.batches.length, 4, 'one request per day');
-  w.store.jobs['|sc-domain:example.com|'].lastDay = '2026-12-06'; // stored state lost
+  w.store.jobs['111|sc-domain:example.com|'].lastDay = '2026-12-06'; // stored state lost
   await w.runner.runDue();
   assert.strictEqual(w.written.length, 4);
 });
@@ -232,8 +240,48 @@ test('folders are exported side by side, each into its own spreadsheet', async (
 
 test('a schedule stored under the earlier key is still found', async () => {
   const w = world();
-  w.store.jobs = { '|sc-domain:example.com': { ...job, spreadsheetId: 'sheet1', lastDay: '2026-12-05', lastRun: null } };
+  const { account, ...old } = job;
+  w.store.jobs = { '|sc-domain:example.com': { ...old, spreadsheetId: 'sheet1', lastDay: '2026-12-05', lastRun: null } };
+  assert.deepStrictEqual((await w.runner.list(job)).map((j) => [j.account, j.spreadsheetId]), [[account, 'sheet1']]);
   assert.strictEqual((await w.runner.status(job)).spreadsheetId, 'sheet1');
+});
+
+test('an export is listed only for the account that created it', async () => {
+  const w = world();
+  await w.runner.start(job);
+  assert.strictEqual((await w.runner.list(job)).length, 1);
+  assert.deepStrictEqual(await w.runner.list({ ...job, account: '222' }), []);
+  assert.deepStrictEqual(await w.runner.list({ ...job, account: null }), []);
+});
+
+test('after signing in again in another order the export finds its account', async () => {
+  const accounts = { '': '111' };
+  const w = world({ accounts });
+  await w.runner.start(job);
+  await w.runner.runDue();
+  Object.assign(accounts, { '': '999', '/u/1': '222', '/u/2': '111' }); // other accounts come first now
+  w.setTime('2026-12-09T13:00:00');
+  await w.runner.runDue();
+  assert.deepStrictEqual(dayNames(w.written), ['2026-12-05', '2026-12-06']);
+  assert.strictEqual((await w.runner.status(job)).prefix, '/u/2');
+  assert.strictEqual(w.log.closed, w.log.opened.length, 'every tab that was tried is closed');
+});
+
+test('another account with access to the property is never used instead', async () => {
+  const w = world({ accounts: { '': '222' }, owners: ['111', '222'] });
+  await w.runner.start(job);
+  await w.runner.runDue();
+  assert.strictEqual(w.written.length, 0);
+  assert.match((await w.runner.status(job)).lastRun.message, /not signed in/);
+  assert.ok(w.log.opened.length <= 4, 'it stops looking once the numbers run out');
+  assert.strictEqual(w.log.closed, w.log.opened.length);
+});
+
+test('an account that lost access to the property is reported', async () => {
+  const w = world({ owners: [] });
+  await w.runner.start(job);
+  await w.runner.runDue();
+  assert.match((await w.runner.status(job)).lastRun.message, /can no longer open/);
 });
 
 test('stopping ends the schedule and the alarm', async () => {

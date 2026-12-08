@@ -13,7 +13,7 @@ const AI_START = Date.UTC(2026, 4, 18, 12);
 const nativeItem = (icon, text) => `<span role="menuitem" class="item"><i>${icon}</i>${text}</span>`;
 const page = `<!doctype html><html><head><meta charset="utf-8"><title>Mock report</title>
 <link rel="stylesheet" href="/src/panel.css">
-<script>window.WIZ_global_data = {"SNlM0e":"mock","FdrFJe":"1","cfb2h":"mock","eptZe":"/_/SearchConsoleAggReportUi/"};</script>
+<script>window.WIZ_global_data = {"SNlM0e":"mock","S06Grb":"100000000000000000001","FdrFJe":"1","cfb2h":"mock","eptZe":"/_/SearchConsoleAggReportUi/"};</script>
 <style>
 body{background:#f0f4f9;font-family:Roboto,Arial,sans-serif;margin:24px;color:#202124}
 .card{background:#fff;border-radius:8px;padding:16px;margin-bottom:16px}

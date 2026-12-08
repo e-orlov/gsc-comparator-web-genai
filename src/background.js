@@ -12,6 +12,9 @@
   const DAYS_PER_RUN = 10;   // keeps one run well within the lifetime of a service worker
   const WAIT_AFTER = 7;      // days: how long missing data counts as "not there yet"
   const NOT_OPENED = 'Search Console did not open. Check that this Chrome is still signed in to the property.';
+  const SIGNED_OUT = 'The Google account of this export is not signed in to this Chrome. Sign in to it again.';
+  const NO_ACCESS = 'The Google account of this export can no longer open the property.';
+  const PREFIXES = ['', ...Array.from({ length: 9 }, (_, i) => `/u/${i + 1}`)];
 
   function createRunner({ chrome, fetch, now, sleep }) {
     let running = null;
@@ -19,14 +22,21 @@
     // Keyed again on reading, so schedules stored under an older kind of key are still found.
     const jobs = async () => Object.fromEntries(Object.values((await chrome.storage.local.get('jobs')).jobs || {})
       .map((job) => [schedule.jobId(job), job]));
-    // Changes one job. A job that was stopped meanwhile stays stopped.
-    async function update(id, change) {
-      const all = await jobs();
-      if (!all[id]) return null;
-      all[id] = { ...all[id], ...change };
-      await chrome.storage.local.set({ jobs: all });
-      return all[id];
+    // Changes the stored schedules one after the other, so that no change overwrites another
+    // one made at the same time. edit() works on the object it gets and returns a result.
+    let queue = Promise.resolve();
+    function mutate(edit) {
+      const done = queue.then(async () => {
+        const all = await jobs();
+        const result = edit(all);
+        await chrome.storage.local.set({ jobs: all });
+        return result;
+      });
+      queue = done.catch(() => {});
+      return done;
     }
+    // Changes one job. A job that was stopped meanwhile stays stopped.
+    const update = (id, change) => mutate((all) => (all[id] ? Object.assign(all[id], change) : null));
 
     async function token(interactive) {
       const result = await chrome.identity.getAuthToken({ interactive });
@@ -71,22 +81,56 @@
       }
     }
 
-    // Opens the report, calls work(collect) and closes the tab again.
-    async function withReport(url, work) {
-      const tab = await openTab(url);
-      try {
-        await chrome.tabs.update(tab.id, { autoDiscardable: false });
-        let ready = false;
-        for (let i = 0; i < 90 && !ready; i++) {
-          await sleep(1000);
-          ready = await chrome.tabs.sendMessage(tab.id, { type: 'gscai-ping' }).then((a) => a?.ok === true, () => false);
+    // Waits for the content script to say whose page this is. Null if it never does.
+    async function whoIsThere(tabId, seconds) {
+      for (let i = 0; i < seconds; i++) {
+        await sleep(1000);
+        const answer = await chrome.tabs.sendMessage(tabId, { type: 'gscai-ping' }).catch(() => null);
+        if (answer?.ok) return answer;
+      }
+      return null;
+    }
+
+    // A tab with the report, signed in as the account of the job. Which number that
+    // account has today is found by looking: first the last one, then the others.
+    async function openReport(job, day) {
+      const prefixes = [...new Set([job.prefix, ...PREFIXES])];
+      const seen = new Set();
+      let silent = 0;
+      for (const prefix of prefixes) {
+        const tab = await openTab(schedule.reportUrl({ ...job, prefix }, day));
+        let keep = false;
+        try {
+          await chrome.tabs.update(tab.id, { autoDiscardable: false });
+          const page = await whoIsThere(tab.id, prefix === job.prefix ? 60 : 20);
+          if (!page) {
+            if (++silent === 3) break;
+            continue;
+          }
+          if (job.account ? page.account === job.account : page.report) {
+            if (!page.report) throw new Error(NO_ACCESS);
+            keep = true;
+            return { tab, prefix, account: page.account };
+          }
+          // An unused number leads back to an account already seen: no more to try.
+          if (seen.has(page.account) && prefix !== job.prefix && prefix !== '') break;
+          seen.add(page.account);
+        } finally {
+          if (!keep) await chrome.tabs.remove(tab.id).catch(() => {});
         }
-        if (!ready) throw new Error(NOT_OPENED);
+      }
+      throw new Error(seen.size ? SIGNED_OUT : NOT_OPENED);
+    }
+
+    // Opens the report, calls work(collect, found) and closes the tab again.
+    async function withReport(job, day, work) {
+      const { tab, prefix, account } = await openReport(job, day);
+      try {
         return await work(async (href) => {
           const answer = await chrome.tabs.sendMessage(tab.id, { type: 'gscai-collect', href });
           if (!answer?.ok) throw new Error(answer?.error || 'Search Console did not answer.');
           return answer.day;
-        });
+        }, { prefix, account });
       } finally {
         await chrome.tabs.remove(tab.id).catch(() => {});
       }
@@ -99,7 +143,18 @@
       if (!days.length) return;
       let day = days[0];
       try {
-        await withReport(schedule.reportUrl(job, day), async (collect) => {
+        await withReport(job, day, async (collect, found) => {
+          // Remember where the account was found. A job from before accounts were
+          // recorded gets its account here, which also changes its key.
+          job = await mutate((all) => {
+            if (!all[id]) return null;
+            const moved = { ...all[id], prefix: found.prefix, account: all[id].account || found.account };
+            delete all[id];
+            id = schedule.jobId(moved);
+            all[id] = moved;
+            return { ...moved };
+          });
+          if (!job) return;
           for (day of days) {
             // One day, one write.
             if (!(await alreadyWritten(job, day))) {
@@ -151,32 +206,48 @@
 
     // Asks for access to Google Sheets once and creates the spreadsheet of a new schedule.
     async function start(job) {
+      if (!job.account) throw new Error('Could not tell which Google account is open. Reload the page.');
       const id = schedule.jobId(job);
       const all = await jobs();
       if (all[id]) return all[id];
       await token(true);
       const created = await sheets('', schedule.spreadsheetBody(job));
       const saved = {
-        resource: job.resource, prefix: job.prefix, query: job.query,
+        account: job.account, resource: job.resource, prefix: job.prefix, query: job.query,
         spreadsheetId: created.spreadsheetId, lastDay: null, lastRun: null,
       };
-      await chrome.storage.local.set({ jobs: { ...(await jobs()), [id]: saved } });
+      await mutate((current) => { current[id] = saved; });
       await ensureAlarm();
       return saved;
     }
 
     async function stop(job) {
-      const all = await jobs();
-      delete all[schedule.jobId(job)];
-      await chrome.storage.local.set({ jobs: all });
+      await mutate((all) => { delete all[schedule.jobId(job)]; });
       await ensureAlarm();
     }
 
     const status = async (job) => (await jobs())[schedule.jobId(job)] || null;
 
-    // All schedules of one property and account, in the order they were created.
-    const list = async (job) => Object.values(await jobs())
-      .filter((other) => other.resource === job.resource && other.prefix === job.prefix);
+    // The schedules of one property that this account created, oldest first. The request
+    // comes from an open report, so the address it names works for the account.
+    function list(job) {
+      return mutate((all) => {
+        const own = [];
+        for (const [key, other] of Object.entries(all)) {
+          if (!job.account || other.resource !== job.resource) continue;
+          // Stored before accounts were recorded: it belongs to whoever sees it at its address.
+          if (!other.account && other.prefix === job.prefix) {
+            delete all[key];
+            other.account = job.account;
+            all[schedule.jobId(other)] = other;
+          }
+          if (other.account !== job.account) continue;
+          other.prefix = job.prefix;
+          own.push(other);
+        }
+        return own;
+      });
+    }
 
     function handle(message, sender, respond) {
       const actions = {

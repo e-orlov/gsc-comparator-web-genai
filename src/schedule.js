@@ -54,8 +54,9 @@
     return new URLSearchParams(filters).toString();
   }
 
-  // One schedule per account, property and set of filters.
-  const jobId = (job) => `${job.prefix}|${job.resource}|${filterQuery(job.query)}`;
+  // One schedule per Google account, property and set of filters. The account is its
+  // permanent ID: the number in the address (/u/1/) changes with the order of sign-ins.
+  const jobId = (job) => `${job.account || job.prefix}|${job.resource}|${filterQuery(job.query)}`;
 
   function reportUrl(job, day) {
     const prefix = /^(\/u\/\d+)?$/.test(job.prefix) ? job.prefix : '';

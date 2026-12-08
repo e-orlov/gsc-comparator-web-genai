@@ -534,16 +534,19 @@
   // Missing on the demo page, and in a tab left over from before an extension reload.
   const extension = () => Boolean(globalThis.chrome?.runtime?.id);
 
+  // The account, property and filters of the open report.
+  const reportJob = () => ({ account: data.accountId(document), ...schedule.jobFromHref(location.href) });
+
   // Without a job, the question is about the open report.
-  async function ask(type, job = schedule.jobFromHref(location.href)) {
+  async function ask(type, job = reportJob()) {
     const answer = await chrome.runtime.sendMessage({ type, job });
     if (!answer?.ok) throw new Error(answer?.error || 'The extension did not answer. Reload the page.');
     return answer.result;
   }
 
   const propertyKey = () => {
-    const { prefix, resource } = schedule.jobFromHref(location.href);
-    return `${prefix}|${resource}`;
+    const { account, resource } = reportJob();
+    return `${account}|${resource}`;
   };
   // The schedules of the property that is open, or undefined while they are unknown.
   const activeJobs = () => (state.jobs?.of === propertyKey() ? state.jobs.list : undefined);
@@ -551,7 +554,7 @@
   const currentJob = () => {
     const list = activeJobs();
     if (!list) return undefined;
-    const id = schedule.jobId(schedule.jobFromHref(location.href));
+    const id = schedule.jobId(reportJob());
     return list.find((job) => schedule.jobId(job) === id) || null;
   };
 
@@ -580,9 +583,9 @@
     await loadJobs();
   }
 
-  async function stopSchedule({ resource, prefix, query }) {
+  async function stopSchedule({ account, resource, prefix, query }) {
     try {
-      await ask('gscai-stop', { resource, prefix, query });
+      await ask('gscai-stop', { account, resource, prefix, query });
       toast('Daily export stopped. The spreadsheet stays in your Google Drive.');
     } catch (error) {
       toast(`Could not stop the daily export: ${error.message}`);
@@ -593,7 +596,7 @@
   if (extension()) {
     chrome.runtime.onMessage.addListener((message, sender, respond) => {
       if (message?.type === 'gscai-ping') {
-        respond({ ok: true });
+        respond({ ok: true, account: data.accountId(document), report: REPORT_PATH.test(location.pathname) });
         return false;
       }
       if (message?.type !== 'gscai-collect') return false;

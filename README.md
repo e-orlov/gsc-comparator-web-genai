@@ -118,7 +118,9 @@ While the panel is open, the **Export** menu also has **Schedule daily export**.
 - **Chrome must be running**, for instance on a server. The export becomes due at 12:00 local time and is checked every hour. For each run the extension opens the report in a background tab and closes it again.
 - **Data is three days old.** Newer numbers can still change.
 - **Missed days are caught up**, each written on its own, oldest first. A new schedule starts with one day; it does not load older history.
-- **Sign-in.** The first time, Google asks you to allow access to the files this extension creates. The spreadsheet belongs to the account of your Chrome profile, which can differ from the account that is open in Search Console. That Search Console account must stay signed in.
+- **Sign-in.** The first time, Google asks you to allow access to the files this extension creates. The spreadsheet belongs to the account of your Chrome profile, which can differ from the account that is open in Search Console.
+- **An export belongs to the Google account it was created in.** It is listed only there. Signing out and in again, another order of accounts (`/u/1/` becoming `/u/0/`) or a restart do not change that: the export looks for its account among the signed-in ones and never uses another one, even with access to the same property. While that account is signed out, the export waits and says so in the Log tab.
+- Removing the extension deletes the schedules. Switching it off keeps them.
 - **Which exports run** is listed at the bottom of the **Export** menu for the open property, with their filters, whether the panel is open or not. Each line has **Open** for its spreadsheet and **Stop**, which asks for a second click. Hover a line to see the last run. Stopping keeps the spreadsheet; scheduling again starts a new one.
 - **One schedule per set of filters.** Filter the report by `/folder-1/` and schedule, then by `/folder-2/` and schedule again: each gets its own spreadsheet, with its own top 1,000 pages and its own totals. The spreadsheet name shows the filter, for example `example.com_folder-1_organic_genai_gsc_export`.
 
@@ -165,7 +167,7 @@ Setting up your own build needs an OAuth client of the type "Chrome Extension" i
 
 The extension has no server and no analytics. It requests data only from `search.google.com`, in your own session. A CSV export saves a file to your downloads folder. Each user sees only what their Google account can already see.
 
-If you schedule the daily export, the data goes to the spreadsheet in your own Google Drive, through `sheets.googleapis.com`. The browser then stores the schedule: property, filters, spreadsheet ID and the result of the last run. Without a schedule nothing is stored.
+If you schedule the daily export, the data goes to the spreadsheet in your own Google Drive, through `sheets.googleapis.com`. The browser then stores the schedule: the numeric ID of the Google account, property, filters, spreadsheet ID and the result of the last run. Without a schedule nothing is stored.
 
 ## Maintenance
 

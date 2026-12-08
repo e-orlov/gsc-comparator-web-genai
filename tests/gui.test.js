@@ -265,7 +265,7 @@ test('interface', { skip: findChrome() ? false : 'Chrome not found (set CHROME)'
     await rows(1);
     assert.match(await text('.gscai-toast'), /Daily export is on for example\.com with the filters/);
     const sent = await run("return window.__sent.find((m) => m.type === 'gscai-schedule').job;");
-    assert.deepStrictEqual(sent, { resource: 'sc-domain:example.com', prefix: '', query: 'page=*rental' });
+    assert.deepStrictEqual(sent, { account: '100000000000000000001', resource: 'sc-domain:example.com', prefix: '', query: 'page=*rental' });
     await wait("document.querySelectorAll('.gscai-export').length === 1", 'no second schedule for the same filters');
     assert.deepStrictEqual(await box(), ['Export 1: active filter "Page contains rental"']);
 
@@ -299,6 +299,8 @@ test('interface', { skip: findChrome() ? false : 'Chrome not found (set CHROME)'
       { type: 'gscai-collect', href: ${js(address('&start_date=20261120&end_date=20261120'))} }, null, resolve));`);
     const e = expected(['20261120', '20261120']);
     assert.strictEqual(day.ok, true, day.error);
+    const pong = await run("let answer; window.__listen({ type: 'gscai-ping' }, null, (a) => { answer = a; }); return answer;");
+    assert.deepStrictEqual(pong, { ok: true, account: '100000000000000000001', report: true });
     assert.deepStrictEqual(day.day.totals.web, e.web);
     assert.deepStrictEqual(day.day.totals.ai, e.ai);
     assert.strictEqual(day.day.rows.length, mock.pageRows(1, e.bounds, mock.profile([])).length);
