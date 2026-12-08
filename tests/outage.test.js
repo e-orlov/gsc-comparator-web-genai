@@ -100,6 +100,15 @@ function computer(start) {
   }
   const switchOff = () => { on = false; worker = null; };
 
+  // The switch in chrome://extensions: the alarm is gone, and switching it on again
+  // starts the service worker without telling it why.
+  const disable = () => { switchOff(); alarm = false; };
+  async function enable() {
+    on = true;
+    worker = session();
+    await new Promise((resolve) => setImmediate(resolve));
+  }
+
   // Lets time pass. While the computer is on, the alarm fires every hour.
   async function until(text) {
     const end = at(text);
@@ -118,7 +127,7 @@ function computer(start) {
   const written = (sheet = 'sheet1') => sheets[sheet].map((row) => row.day);
   const when = (day) => sheets.sheet1.find((row) => row.day === day).written;
   const lastRun = () => store.jobs['|sc-domain:example.com|'].lastRun;
-  return { switchOn, switchOff, until, add, written, when, lastRun, logs, faults, sheets };
+  return { switchOn, switchOff, disable, enable, until, add, written, when, lastRun, logs, faults, sheets };
 }
 
 // Monday, 2026-12-07, 09:00. The first day written is 2026-12-03.
@@ -182,6 +191,15 @@ test('Chrome forgets the alarm across a restart: starting it sets it again', asy
   await pc.switchOn({ keepsAlarm: false });
   await pc.until('2026-12-11T13:00');
   assert.deepStrictEqual(pc.written(), days('2026-12-03', '2026-12-08'));
+});
+
+test('extension switched off for two days, then on again: it carries on by itself', async () => {
+  const pc = await scheduled();
+  pc.disable();
+  await pc.until('2026-12-09T14:00');
+  await pc.enable();
+  await pc.until('2026-12-09T15:00');
+  assert.deepStrictEqual(pc.written(), days('2026-12-03', '2026-12-06'));
 });
 
 test('power cut while catching up, before or after Google got the row', async () => {

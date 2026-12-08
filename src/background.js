@@ -206,6 +206,9 @@
     chrome.alarms.onAlarm.addListener((alarm) => (alarm.name === ALARM ? runner.runDue() : undefined));
     chrome.runtime.onStartup.addListener(wake);
     chrome.runtime.onInstalled.addListener(wake);
+    // Switching the extension off drops its alarm, and switching it on again fires none of
+    // the events above. So every start of the service worker looks for the alarm.
+    runner.ensureAlarm().catch(() => {});
   }
 
   if (root.chrome?.alarms) {
