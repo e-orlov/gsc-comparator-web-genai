@@ -147,7 +147,8 @@ function world({ time = '2026-12-08T13:00:00', collect, status = {}, accounts = 
         if (!interactive && !status.consented) throw new Error('consent_required');
         if (interactive) { log.interactive++; status.consented = true; }
         log.auth.push(asked);
-        return `https://id.chromiumapp.org/#access_token=${status.grants || asked.get('login_hint')}&expires_in=3600`;
+        const scope = status.unticked ? 'openid' : asked.get('scope');
+        return `https://id.chromiumapp.org/#access_token=${status.grants || asked.get('login_hint')}&expires_in=3600&scope=${encodeURIComponent(scope)}`;
       },
     },
     tabs: {
@@ -371,6 +372,25 @@ test('a leftover without an account never replaces the schedule of the account',
   assert.deepStrictEqual(listed.map((one) => one.spreadsheetId), [mine]);
   await w.runner.runDue();
   assert.deepStrictEqual(Object.values(w.store.jobs).map((one) => one.spreadsheetId), [mine]);
+});
+
+test('a sign-in without the box for Drive files is not accepted', async () => {
+  const state = { unticked: true };
+  const w = world({ status: state });
+  await assert.rejects(w.runner.start(job), /was not ticked/);
+  assert.strictEqual(await w.runner.status(job), null);
+  state.unticked = false;
+  await w.runner.start(job);
+  state.unticked = true;
+  const worker = w.make();
+  await worker.runDue();
+  assert.strictEqual(status(w).lastRun.needsAccess, true, 'offers to ask again');
+  await assert.rejects(worker.allow(job), /was not ticked/);
+  assert.strictEqual(w.log.auth.at(-1).get('prompt'), 'consent');
+  state.unticked = false;
+  await worker.allow(job);
+  await worker.runDue();
+  assert.deepStrictEqual(dayNames(w.written), ['2026-12-05']);
 });
 
 test('stopping ends the schedule and the alarm', async () => {

@@ -12,7 +12,10 @@
   // Access to Google Sheets comes from the web sign-in, for the same account as Search
   // Console. Chrome's own sign-in plays no part. The client ID is a public value.
   const CLIENT_ID = '175047471053-l0rma1cnasirv8pek1m0c742qvhr5npj.apps.googleusercontent.com';
-  const SCOPES = 'https://www.googleapis.com/auth/drive.file openid';
+  const DRIVE = 'https://www.googleapis.com/auth/drive.file';
+  const SCOPES = `${DRIVE} openid`;
+  // Google lets the user sign in and leave the box for Drive files unticked.
+  const NOT_TICKED = 'The box for Google Drive files was not ticked. Click "Allow access" again and tick it.';
   const SIGN_IN_AGAIN = 'No access to Google Sheets for the account of this export. Click "Allow access", and sign in to Search Console if asked.';
   const DAYS_PER_RUN = 10;   // keeps one run well within the lifetime of a service worker
   const WAIT_AFTER = 7;      // days: how long missing data counts as "not there yet"
@@ -55,7 +58,8 @@
         response_type: 'token',
         scope: SCOPES,
         login_hint: account,
-        ...(interactive ? {} : { prompt: 'none' }),
+        // A window always shows the consent again, so a box left unticked can be ticked.
+        prompt: interactive ? 'consent' : 'none',
       })}`;
       // A service worker is stopped when idle; the user may take a while in that window.
       const awake = interactive && setInterval(() => chrome.runtime.getPlatformInfo(), 20000);
@@ -70,6 +74,9 @@
       const result = new URLSearchParams(new URL(answer).hash.slice(1));
       const value = result.get('access_token');
       if (!value) throw new Error(`Google did not grant access to Google Sheets (${result.get('error') || 'no token'}).`);
+
+      const granted = result.get('scope');
+      if (granted && !granted.split(' ').includes(DRIVE)) throw new Error(NOT_TICKED);
 
       // The hint is only a hint: check whose token this is before using it.
       const who = await fetch('https://openidconnect.googleapis.com/v1/userinfo', { headers: { authorization: `Bearer ${value}` } });
@@ -102,6 +109,10 @@
       }
       if (!response.ok) {
         const detail = await response.json().then((j) => j.error?.message, () => null);
+        if (response.status === 403 && /insufficient authentication scopes/i.test(detail)) {
+          tokens.delete(account);
+          throw new Error(SIGN_IN_AGAIN);
+        }
         throw new Error(`Google Sheets answered with HTTP ${response.status}${detail ? `: ${detail}` : ''}`);
       }
       return response.json();
@@ -297,7 +308,7 @@
 
     // Shows Google's window again for an export that lost, or never had, its access.
     async function allow(job) {
-      await grant(job.account);
+      await signIn(job.account, true);
       await update(schedule.jobId(job), { lastRun: null });
     }
 
