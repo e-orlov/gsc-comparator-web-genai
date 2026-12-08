@@ -132,8 +132,8 @@
 
 /* The entry in the native Export menu, matched to its neighbours. */
 .gscai-export {
-  display: flex; align-items: center; position: relative; height: 40px; padding: 0 16px 0 64px;
-  font: 14px Roboto, Arial, sans-serif; color: #222; white-space: nowrap; cursor: pointer;
+  display: flex; align-items: center; position: relative; box-sizing: border-box; min-height: 40px; padding: 3px 8px 3px 64px;
+  font: 14px/17px Roboto, Arial, sans-serif; color: #222; cursor: pointer;  /* long labels wrap: the menu is narrow */
 }
 .gscai-export:hover, .gscai-export:focus-visible { background: #eee; outline: none; }
 .gscai-export-icon {

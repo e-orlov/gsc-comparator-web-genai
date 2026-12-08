@@ -255,6 +255,9 @@ test('interface', { skip: findChrome() ? false : 'Chrome not found (set CHROME)'
     await open('&num_of_days=28&page=*rental');
     await has('Schedule daily export');
     assert.strictEqual((await entries()).length, 2);
+    assert.strictEqual(await run(`const menu = document.querySelector('[role="menu"]').getBoundingClientRect();
+      return [...document.querySelectorAll('.gscai-export')].every((e) => e.scrollWidth <= e.clientWidth
+        && e.getBoundingClientRect().right <= menu.right && e.getBoundingClientRect().bottom <= menu.bottom);`), true, 'no label is cut off');
     await choose('Schedule daily export');
     await has('Stop daily export');
     assert.strictEqual((await entries()).length, 3);
