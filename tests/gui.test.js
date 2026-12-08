@@ -287,7 +287,7 @@ test('interface', { skip: findChrome() ? false : 'Chrome not found (set CHROME)'
     assert.deepStrictEqual(await box(), ['Export 1: active filter "Page contains rental"', 'Export 2: no active filter']);
     assert.strictEqual(await text('.gscai-schedules strong'), 'Active scheduled exports:');
     assert.match(await about('.gscai-schedules .gscai-hint'), /must be signed in; no tab needs to be open/);
-    assert.strictEqual(await run("return document.querySelector('.gscai-schedules a').href;"), 'https://docs.google.com/spreadsheets/d/abc/edit');
+    assert.strictEqual(await run("return document.querySelector('.gscai-schedules a').href;"), 'https://docs.google.com/spreadsheets/d/abc/edit?authuser=0');
 
     // With the panel closed the list stays, and any export can be stopped from it,
     // whatever the filters of the report are.

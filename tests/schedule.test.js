@@ -57,6 +57,14 @@ test('filters are described in words', () => {
     'active filter "Country = deu, Device = mobile, Page does not contain blog, Search type = Web: multimodal"');
 });
 
+test('the sheet opens as the account of the page that links to it', () => {
+  const report = 'search-console/performance/search-analytics?resource_id=sc-domain%3Aexample.com';
+  assert.strictEqual(schedule.sheetUrl('abc', `https://search.google.com/u/1/${report}`),
+    'https://docs.google.com/spreadsheets/d/abc/edit?authuser=1');
+  assert.strictEqual(schedule.sheetUrl('abc', `https://search.google.com/${report}`),
+    'https://docs.google.com/spreadsheets/d/abc/edit?authuser=0');
+});
+
 test('a stored account prefix cannot leave Search Console', () => {
   const url = schedule.reportUrl({ prefix: '//evil.example', resource: 'sc-domain:example.com', query: '' }, '2026-12-05');
   assert.ok(url.startsWith('https://search.google.com/search-console/'));

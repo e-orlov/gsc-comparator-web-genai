@@ -678,7 +678,7 @@
           h('span', null, `${name}: ${schedule.describeFilters(job.query)}${job.lastRun && !job.lastRun.ok ? ' (failed)' : ''}`),
           h('span', { class: 'gscai-schedule-actions' },
             h('a', {
-              href: `https://docs.google.com/spreadsheets/d/${encodeURIComponent(job.spreadsheetId)}/edit`,
+              href: schedule.sheetUrl(job.spreadsheetId, location.href),
               target: '_blank', rel: 'noopener noreferrer', 'aria-label': `Open the sheet of ${name}`,
             }, 'Open'),
             stopButton(job, name)));

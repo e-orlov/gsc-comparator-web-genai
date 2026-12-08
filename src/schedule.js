@@ -94,6 +94,13 @@
     return words.length ? `active filter "${words.join(', ')}"` : 'no active filter';
   }
 
+  // The spreadsheet, opened as the account of the Search Console page that links to it.
+  // Without this, Google Docs takes the first signed-in account, whoever that is.
+  function sheetUrl(spreadsheetId, reportHref) {
+    const number = (new URL(reportHref).pathname.match(/^/u/(d+)//) || [])[1] || '0';
+    return `https://docs.google.com/spreadsheets/d/${encodeURIComponent(spreadsheetId)}/edit?authuser=${number}`;
+  }
+
   // For example example.com_folder-1_organic_genai_gsc_export
   const sheetTitle = (job) => [slug(siteName(job.resource)), filterLabel(job.query || ''), 'organic_genai_gsc_export']
     .filter(Boolean).join('_');
@@ -151,7 +158,7 @@
 
   const api = {
     FINAL_AFTER_DAYS, TABS, targetDay, pendingDays, addDays, age, localDay, localTime, serial,
-    jobFromHref, jobId, reportUrl, siteName, describeFilters, dayRequests, logRequests, spreadsheetBody,
+    jobFromHref, jobId, reportUrl, sheetUrl, siteName, describeFilters, dayRequests, logRequests, spreadsheetBody,
   };
   root.GSCAI = Object.assign(root.GSCAI || {}, { schedule: api });
   if (typeof module !== 'undefined') module.exports = api;
