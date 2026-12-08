@@ -393,6 +393,15 @@ test('a sign-in without the box for Drive files is not accepted', async () => {
   assert.deepStrictEqual(dayNames(w.written), ['2026-12-05']);
 });
 
+test('access that is already there is noticed without a window', async () => {
+  const w = world();
+  assert.strictEqual(await w.runner.hasAccess('111'), false);
+  assert.strictEqual(w.log.interactive, 0);
+  await w.runner.start(job);
+  assert.strictEqual(await w.make().hasAccess('111'), true);
+  assert.strictEqual(w.log.interactive, 1);
+});
+
 test('stopping ends the schedule and the alarm', async () => {
   const w = world();
   await w.runner.start(job);

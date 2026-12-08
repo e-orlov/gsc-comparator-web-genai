@@ -574,7 +574,15 @@
       const view = data.parseView(location.href);
       if (view.pageSets) throw new Error('Turn off the page comparison first.');
       toast('Setting up the daily export\u2026', true);
-      await ask('gscai-schedule');
+      const job = reportJob();
+      const create = () => ask('gscai-schedule', job);
+      // The explanation appears only if Google is going to ask.
+      if (await ask('gscai-access', job)) {
+        await create();
+      } else {
+        toast(null);
+        if (!(await consent(create))) return;
+      }
       const filters = view.filtered ? ' with the filters of this report' : '';
       toast(`Daily export is on for ${schedule.siteName(view.resource)}${filters}. The first day is being written now.`);
     } catch (error) {
@@ -649,13 +657,56 @@
     return item;
   }
 
+  // Google asks for access once per account. This says beforehand what to expect, and stays
+  // open until request() succeeds or the user gives up. Resolves to true on success.
+  function consent(request) {
+    return new Promise((resolve) => {
+      let done = false;
+      let waiting = false;
+      const status = h('p', { class: 'gscai-consent-status', role: 'status' });
+      const cancel = h('button', { type: 'button', class: 'gscai-consent-cancel', onclick: () => dialog.close() }, 'Cancel');
+      const go = h('button', {
+        type: 'button',
+        class: 'gscai-consent-go',
+        onclick: async () => {
+          waiting = go.disabled = cancel.disabled = true;
+          status.textContent = 'Waiting for your answer in the Google window\u2026';
+          try {
+            await request();
+            done = true;
+            dialog.close();
+          } catch (error) {
+            status.textContent = error.message;
+            go.textContent = 'Try again';
+          }
+          waiting = go.disabled = cancel.disabled = false;
+        },
+      }, 'Continue');
+      const dialog = h('dialog', {
+        class: 'gscai-consent',
+        'aria-labelledby': 'gscai-consent-title',
+        // Clicks and keys stay here, out of reach of the page behind.
+        onclick: (event) => event.stopPropagation(),
+        onkeydown: (event) => event.stopPropagation(),
+        // Leaving while Google's window is open could create an export unnoticed.
+        oncancel: (event) => { if (waiting) event.preventDefault(); },
+        onclose: () => { dialog.remove(); resolve(done); },
+      },
+      h('h2', { id: 'gscai-consent-title' }, 'Google will ask for access once'),
+      h('p', null, 'The daily export writes to a spreadsheet in your Google Drive. Being signed in to Search Console does not include that permission.'),
+      h('p', null, 'In the window that opens, use the account of this Search Console. If Google shows a checkbox for Google Drive files, tick it. Then click Continue there.'),
+      h('p', null, 'The extension can reach only the files it creates itself.'),
+      status,
+      h('div', { class: 'gscai-consent-actions' }, cancel, go));
+      document.body.append(dialog);
+      dialog.showModal();
+      go.focus();
+    });
+  }
+
   async function allowAccess({ account, resource, prefix, query }) {
-    toast('Asking Google for access\u2026', true);
-    try {
-      await ask('gscai-allow', { account, resource, prefix, query });
+    if (await consent(() => ask('gscai-allow', { account, resource, prefix, query }))) {
       toast('Access granted. The missing days are being written now.');
-    } catch (error) {
-      toast(`Access was not granted: ${error.message}`);
     }
     await loadJobs();
   }

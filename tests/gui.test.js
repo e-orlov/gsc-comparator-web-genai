@@ -244,6 +244,11 @@ test('interface', { skip: findChrome() ? false : 'Chrome not found (set CHROME)'
         window.chrome.runtime = { id: 'test', onMessage: { addListener: (f) => { window.__listen = f; } },
           sendMessage: async (m) => {
             window.__sent.push(m);
+            if (m.type === 'gscai-access') return { ok: true, result: window.__granted ? true : null };
+            if (window.__refuse && (m.type === 'gscai-schedule' || m.type === 'gscai-allow')) {
+              window.__refuse = false;
+              return { ok: false, error: 'The box for Google Drive files was not ticked. Try again and tick it.' };
+            }
             const at = jobs.findIndex((j) => j.query === m.job.query);
             if (m.type === 'gscai-schedule' && at < 0) jobs.push({ ...m.job, spreadsheetId: 'abc', lastRun: null });
             if (m.type === 'gscai-stop' && at >= 0) jobs.splice(at, 1);
@@ -272,7 +277,27 @@ test('interface', { skip: findChrome() ? false : 'Chrome not found (set CHROME)'
     await click('.gscai-export .gscai-hint');
     await sleep(300);
     assert.strictEqual(await run("return window.__sent.filter((m) => m.type === 'gscai-schedule').length;"), 0, 'the "i" schedules nothing');
+    // Without access an explanation comes first, and nothing happens without a click on it.
+    const asked = () => run("return window.__sent.filter((m) => m.type === 'gscai-schedule').length;");
     await choose('Schedule daily export');
+    await wait("document.querySelector('.gscai-consent[open]')", 'the explanation');
+    assert.match(await text('.gscai-consent'), /checkbox for Google Drive files, tick it/);
+    assert.strictEqual(await asked(), 0);
+    await click('.gscai-consent-cancel');
+    await wait("!document.querySelector('.gscai-consent')", 'the explanation to close');
+    assert.strictEqual(await asked(), 0, 'cancelled: nothing is created');
+
+    // A missed checkbox is reported in the same box, which offers another try.
+    await run('window.__refuse = true; document.body.click();');
+    await has('Schedule daily export');
+    await choose('Schedule daily export');
+    await wait("document.querySelector('.gscai-consent[open]')", 'the explanation');
+    await click('.gscai-consent-go');
+    await wait("/was not ticked/.test(document.querySelector('.gscai-consent-status')?.textContent)", 'the missed checkbox');
+    assert.strictEqual(await text('.gscai-consent-go'), 'Try again');
+    assert.strictEqual(await count('.gscai-schedules div > span'), 0);
+    await click('.gscai-consent-go');
+    await wait("!document.querySelector('.gscai-consent')", 'access granted');
     const box = () => texts('.gscai-schedules div > span:first-child');
     const rows = (n) => wait(`document.querySelectorAll('.gscai-schedules div').length === ${n}`, `${n} exports`);
     await rows(1);
@@ -282,7 +307,9 @@ test('interface', { skip: findChrome() ? false : 'Chrome not found (set CHROME)'
     await wait("document.querySelectorAll('.gscai-export').length === 1", 'no second schedule for the same filters');
     assert.deepStrictEqual(await box(), ['Export 1: active filter "Page contains rental"']);
 
-    // A second export without filters; the list shows both.
+    // A second export without filters; the list shows both. With access there already,
+    // no explanation appears.
+    await run('window.__granted = true;');
     await goTo('&num_of_days=28');
     await has('Schedule daily export');
     await choose('Schedule daily export');
@@ -318,6 +345,8 @@ test('interface', { skip: findChrome() ? false : 'Chrome not found (set CHROME)'
     await run('document.body.click();');
     await wait("document.querySelector('.gscai-allow')", 'the Allow access button');
     await click('.gscai-allow');
+    await wait("document.querySelector('.gscai-consent[open]')", 'the explanation');
+    await click('.gscai-consent-go');
     await wait("!document.querySelector('.gscai-allow')", 'access granted');
     assert.strictEqual(await run("return window.__sent.filter((m) => m.type === 'gscai-allow').length;"), 1);
 

@@ -15,7 +15,7 @@
   const DRIVE = 'https://www.googleapis.com/auth/drive.file';
   const SCOPES = `${DRIVE} openid`;
   // Google lets the user sign in and leave the box for Drive files unticked.
-  const NOT_TICKED = 'The box for Google Drive files was not ticked. Click "Allow access" again and tick it.';
+  const NOT_TICKED = 'The box for Google Drive files was not ticked. Try again and tick it.';
   const SIGN_IN_AGAIN = 'No access to Google Sheets for the account of this export. Click "Allow access", and sign in to Search Console if asked.';
   const DAYS_PER_RUN = 10;   // keeps one run well within the lifetime of a service worker
   const WAIT_AFTER = 7;      // days: how long missing data counts as "not there yet"
@@ -312,12 +312,16 @@
       await update(schedule.jobId(job), { lastRun: null });
     }
 
+    // Whether Google would hand out access without showing a window.
+    const hasAccess = (account) => token(account).then(() => true, () => false);
+
     function handle(message, sender, respond) {
       const actions = {
         'gscai-schedule': () => start(message.job),
         'gscai-stop': () => stop(message.job),
         'gscai-list': () => list(message.job),
         'gscai-allow': () => allow(message.job),
+        'gscai-access': () => hasAccess(message.job.account),
       };
       const action = actions[message?.type];
       if (!action) return false;
@@ -331,7 +335,7 @@
       return true; // the answer comes later
     }
 
-    return { start, stop, status, list, allow, runDue, ensureAlarm, handle };
+    return { start, stop, status, list, allow, hasAccess, runDue, ensureAlarm, handle };
   }
 
   // What wakes the export: the hourly alarm, the start of Chrome, an update of the extension.
