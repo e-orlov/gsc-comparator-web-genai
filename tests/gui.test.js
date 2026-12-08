@@ -235,6 +235,45 @@ test('interface', { skip: findChrome() ? false : 'Chrome not found (set CHROME)'
     assert.strictEqual(await count('.gscai-retry'), 1);
   });
 
+  await t.test('daily export: menu entries and the day the background asks for', async () => {
+    // Stand-in for the extension APIs; the service worker is tested in schedule.test.js.
+    await browser.send('Page.enable');
+    const { identifier } = await browser.send('Page.addScriptToEvaluateOnNewDocument', {
+      source: `window.__sent = []; let job = null;
+        window.chrome = window.chrome || {};
+        window.chrome.runtime = { id: 'test', onMessage: { addListener: (f) => { window.__listen = f; } },
+          sendMessage: async (m) => {
+            window.__sent.push(m);
+            if (m.type === 'gscai-schedule') job = { spreadsheetId: 'abc', lastRun: null };
+            if (m.type === 'gscai-stop') job = null;
+            return { ok: true, job };
+          } };`,
+    });
+    const entries = () => texts('.gscai-export');
+    const has = (label) => wait(`[...document.querySelectorAll('.gscai-export')].some((e) => e.textContent.includes(${js(label)}))`, label);
+    const choose = (label) => run(`[...document.querySelectorAll('.gscai-export')].find((e) => e.textContent.includes(${js(label)})).click();`);
+    await open('&num_of_days=28&page=*rental');
+    await has('Schedule daily export');
+    assert.strictEqual((await entries()).length, 2);
+    await choose('Schedule daily export');
+    await has('Stop daily export');
+    assert.strictEqual((await entries()).length, 3);
+    assert.match(await text('.gscai-toast'), /Daily export is on for example\.com with the filters/);
+    const sent = await run("return window.__sent.find((m) => m.type === 'gscai-schedule').job;");
+    assert.deepStrictEqual(sent, { resource: 'sc-domain:example.com', prefix: '', query: 'page=*rental' });
+    await choose('Stop daily export');
+    await has('Schedule daily export');
+
+    const day = await run(`return await new Promise((resolve) => window.__listen(
+      { type: 'gscai-collect', href: ${js(address('&start_date=20261120&end_date=20261120'))} }, null, resolve));`);
+    const e = expected(['20261120', '20261120']);
+    assert.strictEqual(day.ok, true, day.error);
+    assert.deepStrictEqual(day.day.totals.web, e.web);
+    assert.deepStrictEqual(day.day.totals.ai, e.ai);
+    assert.strictEqual(day.day.rows.length, mock.pageRows(1, e.bounds, mock.profile([])).length);
+    await browser.send('Page.removeScriptToEvaluateOnNewDocument', { identifier });
+  });
+
   await t.test('no script errors on any of the pages', () => {
     // The deliberate server error above is reported by the browser, not by a script.
     assert.deepStrictEqual(browser.errors, []);

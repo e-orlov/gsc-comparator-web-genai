@@ -2,7 +2,7 @@
 (function () {
   'use strict';
 
-  const { data, chart, pages, hints, csv } = globalThis.GSCAI;
+  const { data, chart, pages, hints, csv, schedule } = globalThis.GSCAI;
   const REPORT_PATH = /\/search-console\/performance\/search-analytics\/?$/;
   const DOCS = 'https://support.google.com/webmasters/answer/16984139?hl=en';
   const EXPLANATIONS = [
@@ -32,6 +32,7 @@
     info: false, // is the explanation box open
     set: 0, // page comparison: which set of URLs the table shows
     setPages: [], // page comparison: tables, loaded on request
+    job: undefined, // daily export of this property: undefined unknown, null none
   };
   let panel = null;
   let hiddenCard = null;
@@ -144,7 +145,8 @@
 
   async function refresh() {
     const id = ++state.request;
-    Object.assign(state, { loading: true, error: null, result: null, pages: null, set: 0, setPages: [] });
+    Object.assign(state, { loading: true, error: null, result: null, pages: null, set: 0, setPages: [], job: undefined });
+    loadJob();
     state.pageView.page = 0;
     render();
     try {
@@ -527,7 +529,114 @@
     };
   }
 
-  // ---------- "Export comparison" in the native Export menu ----------
+  // ---------- daily export to Google Sheets (runs in the service worker) ----------
+
+  // Missing on the demo page, and in a tab left over from before an extension reload.
+  const extension = () => Boolean(globalThis.chrome?.runtime?.id);
+
+  async function ask(type) {
+    const answer = await chrome.runtime.sendMessage({ type, job: schedule.jobFromHref(location.href) });
+    if (!answer?.ok) throw new Error(answer?.error || 'The extension did not answer. Reload the page.');
+    return answer.job;
+  }
+
+  async function loadJob() {
+    if (!extension()) return;
+    try {
+      state.job = await ask('gscai-status');
+    } catch {
+      state.job = undefined;
+    }
+    addExportItem();
+  }
+
+  async function startSchedule() {
+    try {
+      const view = data.parseView(location.href);
+      if (view.pageSets) throw new Error('Turn off the page comparison first.');
+      toast('Setting up the daily export…', true);
+      state.job = await ask('gscai-schedule');
+      const filters = view.filtered ? ' with the filters of this report' : '';
+      toast(`Daily export is on for ${schedule.siteName(view.resource)}${filters}. The first day is being written now.`);
+    } catch (error) {
+      toast(`Daily export failed: ${error.message}`);
+    }
+    addExportItem();
+  }
+
+  async function stopSchedule() {
+    try {
+      await ask('gscai-stop');
+      state.job = null;
+      toast('Daily export stopped. The spreadsheet stays in your Google Drive.');
+    } catch (error) {
+      toast(`Could not stop the daily export: ${error.message}`);
+    }
+    addExportItem();
+  }
+
+  function openSheet() {
+    window.open(`https://docs.google.com/spreadsheets/d/${encodeURIComponent(state.job.spreadsheetId)}/edit`, '_blank', 'noopener');
+  }
+
+  if (extension()) {
+    chrome.runtime.onMessage.addListener((message, sender, respond) => {
+      if (message?.type === 'gscai-ping') {
+        respond({ ok: true });
+        return false;
+      }
+      if (message?.type !== 'gscai-collect') return false;
+      data.loadDay(message.href).then(
+        (day) => respond({ ok: true, day: { ...day, rows: day.rows.map((r) => ({ ...r, url: csv.exportUrl(r.url) })) } }),
+        (error) => respond({ ok: false, error: error.message }),
+      );
+      return true;
+    });
+  }
+
+  // ---------- extra entries in the native Export menu ----------
+
+  function menuEntries() {
+    const entries = [{
+      label: 'Export comparison', icon: 'AI', run: exportComparison,
+      title: 'Download the table "Pages: Web vs. Generative AI" as CSV, all rows',
+    }];
+    if (!extension() || state.job === undefined) return entries;
+    if (!state.job) {
+      entries.push({
+        label: 'Schedule daily export', icon: '1d', run: startSchedule,
+        title: 'Append one day per day to a Google Sheet, after 12:00, while Chrome is running',
+      });
+      return entries;
+    }
+    const last = state.job.lastRun;
+    const info = last ? `Last run ${last.time}: ${last.message}` : 'Not run yet';
+    entries.push({ label: `Open export sheet${last && !last.ok ? ' (failed)' : ''}`, icon: '↗', run: openSheet, title: info });
+    entries.push({ label: 'Stop daily export', icon: '■', run: stopSchedule, title: info });
+    return entries;
+  }
+
+  function menuItem(list, { label, icon, title, run }) {
+    const item = h('div', {
+      class: 'gscai-export',
+      role: 'menuitem',
+      tabindex: '0',
+      title,
+      onclick: (event) => {
+        event.preventDefault();
+        event.stopPropagation();
+        list.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', keyCode: 27, which: 27, bubbles: true }));
+        run();
+      },
+      onkeydown: (event) => {
+        if (event.key !== 'Enter' && event.key !== ' ') return;
+        event.preventDefault();
+        event.stopPropagation();
+        item.click();
+      },
+    }, h('span', { class: 'gscai-export-icon', 'aria-hidden': 'true' }, icon), label);
+    return item;
+  }
 
   function addExportItem() {
     const wanted = state.active && REPORT_PATH.test(location.pathname);
@@ -535,29 +644,15 @@
       const native = [...menu.querySelectorAll('[role="menuitem"]:not(.gscai-export)')];
       if (!native.some((i) => /CSV/.test(i.textContent)) || !native.some((i) => /Excel/.test(i.textContent))) continue;
       const list = native[0].parentElement;
-      let item = list.querySelector('.gscai-export');
-      if (!wanted) { item?.remove(); continue; }
+      const items = [...list.querySelectorAll('.gscai-export')];
+      if (!wanted) { items.forEach((i) => i.remove()); continue; }
       if (!visible(menu)) continue;
-      if (!item) {
-        item = h('div', {
-          class: 'gscai-export',
-          role: 'menuitem',
-          tabindex: '0',
-          title: 'Download the table "Pages: Web vs. Generative AI" as CSV, all rows',
-          onclick: (event) => {
-            event.preventDefault();
-            event.stopPropagation();
-            list.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', keyCode: 27, which: 27, bubbles: true }));
-            exportComparison();
-          },
-          onkeydown: (event) => {
-            if (event.key !== 'Enter' && event.key !== ' ') return;
-            event.preventDefault();
-            event.stopPropagation();
-            item.click();
-          },
-        }, h('span', { class: 'gscai-export-icon', 'aria-hidden': 'true' }, 'AI'), 'Export comparison');
-        list.append(item);
+      const entries = menuEntries();
+      const signature = entries.map((e) => `${e.label}|${e.title}`).join('\n');
+      if (!items.length || list.dataset.gscai !== signature) {
+        items.forEach((i) => i.remove());
+        list.dataset.gscai = signature;
+        list.append(...entries.map((entry) => menuItem(list, entry)));
       }
       // The menu is sized for the native entries only, so it has to grow.
       for (let node = list.parentElement; node && node !== menu.parentElement; node = node.parentElement) {
@@ -629,6 +724,7 @@
 
   // The menu opens on a click; look for it right after, not only on the next tick.
   document.addEventListener('click', () => {
+    if (state.active) loadJob(); // the status may have changed in the background
     for (const delay of [0, 80, 250]) setTimeout(addExportItem, delay);
   }, true);
 

@@ -42,7 +42,7 @@ ${nativeItem('+', 'Google Sheets')}${nativeItem('X', 'Download Excel')}${nativeI
 </div></div></div></div>
 </div>
 <div role="main"><div class="card"><c-wiz><div><span>Total clicks</span></div><div>native chart</div></c-wiz></div><div class="card">Search Console tables</div></div>
-<script src="/src/data.js"></script><script src="/src/chart.js"></script><script src="/src/hints.js"></script><script src="/src/pages.js"></script><script src="/src/export.js"></script><script src="/src/content.js"></script></body></html>`;
+<script src="/src/data.js"></script><script src="/src/chart.js"></script><script src="/src/hints.js"></script><script src="/src/pages.js"></script><script src="/src/export.js"></script><script src="/src/schedule.js"></script><script src="/src/content.js"></script></body></html>`;
 
 const noise = (a, b) => 1 + 0.045 * Math.sin(a * 12.9898 + b * 78.233) + 0.025 * Math.sin(a * 0.73 + b);
 

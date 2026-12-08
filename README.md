@@ -111,6 +111,30 @@ It downloads the table **Pages: Web vs. Generative AI**. The entry is not there 
 - URLs are written as in the native Search Console export, so the files can be joined by URL.
 - For a period that lies entirely before the AI data, the panel says there is no AI data, but the export still works: it holds the Web values, and the AI columns are empty and marked `(no data)`.
 
+## Daily export to Google Sheets
+
+While the panel is open, the **Export** menu also has **Schedule daily export**. It creates a spreadsheet in your Google Drive and then appends one day of data at a time, for the property and the filters of the report at the moment you click. Build a time series on it, for example in Looker Studio.
+
+- **Chrome must be running**, for instance on a server. The export becomes due at 12:00 local time and is checked every hour. For each run the extension opens the report in a background tab and closes it again.
+- **Data is three days old.** Newer numbers can still change.
+- **Missed days are caught up**, each written on its own, oldest first. A new schedule starts with one day; it does not load older history.
+- **Sign-in.** The first time, Google asks you to allow access to the files this extension creates. The spreadsheet belongs to the account of your Chrome profile, which can differ from the account that is open in Search Console. That Search Console account must stay signed in.
+- **Open export sheet** and **Stop daily export** replace the menu entry once a schedule exists. Hover them to see the last run. Stopping keeps the spreadsheet.
+- One schedule per property and account.
+
+| Tab | Columns |
+|---|---|
+| **Pages** | `export_date`, `data_date`, `page`, `web_clicks`, `web_impressions`, `ai_clicks`, `ai_impressions`, `ai_share_clicks`, `ai_share_impressions` |
+| **Totals** | The same without `page`, one row per day for the whole property |
+| **Log** | One line per written day, and one per day on which something failed |
+
+- Use `data_date` as the time axis.
+- Do not average the share columns. In Looker Studio add a calculated field such as `SUM(ai_clicks) / SUM(web_clicks)`.
+- **Pages** holds the top 1,000 URLs of the Web report and of the Generative AI report together. A URL missing from a list that was cut off has empty cells, not zeros. The Log tab says when that happened.
+- A spreadsheet holds at most 10 million cells. At 1,000 URLs a day that is about three years.
+
+Setting up your own build needs an OAuth client of the type "Chrome Extension" in a Google Cloud project with the Google Sheets API enabled, entered in `manifest.json` as `oauth2` with the scope `https://www.googleapis.com/auth/drive.file`.
+
 ## Reading the numbers
 
 - **Web minus AI is an estimate.** Google does not say how an impression is counted when your site appears both in an AI answer and in the classic results. Where Search Console reports more AI than Web, the value is a dash.
@@ -139,7 +163,9 @@ It downloads the table **Pages: Web vs. Generative AI**. The entry is not there 
 
 ## Privacy
 
-The extension has no server and no analytics, and stores nothing in the browser. It requests data only from `search.google.com`, in your own session, for the property that is open. A CSV export saves a file to your downloads folder. Each user sees only what their Google account can already see.
+The extension has no server and no analytics. It requests data only from `search.google.com`, in your own session. A CSV export saves a file to your downloads folder. Each user sees only what their Google account can already see.
+
+If you schedule the daily export, the data goes to the spreadsheet in your own Google Drive, through `sheets.googleapis.com`. The browser then stores the schedule: property, filters, spreadsheet ID and the result of the last run. Without a schedule nothing is stored.
 
 ## Maintenance
 
@@ -152,6 +178,8 @@ Search Console has no public API for the Generative AI report, so the extension 
 | `src/chart.js` | Line chart |
 | `src/pages.js` | Page table |
 | `src/export.js` | CSV file |
+| `src/schedule.js` | Days, rows and cells of the daily export |
+| `src/background.js` | Service worker that runs the daily export |
 | `src/hints.js` | Texts of the **i** buttons |
 | `src/panel.css` | Styles |
 

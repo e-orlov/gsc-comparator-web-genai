@@ -452,7 +452,35 @@
     };
   }
 
+  // One day for the scheduled export: the totals and the page lists of both reports.
+  async function loadDay(href) {
+    const view = parseView(href);
+    const [from] = view.dates[0];
+    const day = `${from.slice(0, 4)}-${from.slice(4, 6)}-${from.slice(6, 8)}`;
+    const range = { from: day, to: day };
+    const [web, ai, webPages, aiPages] = await Promise.all([
+      fetchSeries(view, 'web'), fetchSeries(view, 'ai'), fetchPages(view, range, 'web'), fetchPages(view, range, 'ai'),
+    ]);
+    return dayData(day, web.current, ai.current, webPages, aiPages);
+  }
+
+  // A report without a value for the day has no numbers at all: unknown, not zero.
+  function dayData(day, web, ai, webPages, aiPages) {
+    const total = (series) => {
+      const row = series.find((r) => r.date === day && r.impressions != null);
+      return row ? { clicks: row.clicks || 0, impressions: row.impressions } : null;
+    };
+    const totals = { web: total(web), ai: total(ai) };
+    const rows = joinPages({ web: webPages, ai: aiPages }).map((r) => ({
+      url: r.url,
+      web: totals.web ? r.web : null,
+      ai: totals.ai ? r.ai : null,
+    }));
+    return { day, totals, rows, capped: webPages.length >= ROW_LIMIT || aiPages.length >= ROW_LIMIT };
+  }
+
   const api = {
+    loadDay, dayData,
     UnsupportedView, parseView, buildArgs, parseResponse, merge, value, totals, periodChange, load,
     buildTableArgs, parseTable, tableRange, pagePlan, joinPages, alignDays, loadSetPages, pageValue, pageChange, loadPages,
   };

@@ -1,0 +1,122 @@
+// Rules of the daily export to Google Sheets: which days are due, what a row holds and
+// how it is written. No browser APIs here, so it runs in the service worker and in tests.
+(function (root) {
+  'use strict';
+
+  const FINAL_AFTER_DAYS = 3;  // newer data can still change
+  const RUN_HOUR = 12;         // local time
+  const MAX_BACKFILL = 480;    // Search Console keeps about 16 months
+  const DAY = 86400000;
+  const SHEET_EPOCH = Date.UTC(1899, 11, 30);
+  const REPORT_PATH = '/search-console/performance/search-analytics';
+  // Parameters of the report address that the export sets itself or ignores.
+  const NOT_FILTERS = /^(resource_id|start_date|end_date|num_of_|compare_|breakdown|metrics|time_granularity|last_24_hours)/;
+
+  const TABS = [
+    { id: 1, title: 'Pages', columns: ['export_date', 'data_date', 'page', 'web_clicks', 'web_impressions', 'ai_clicks', 'ai_impressions', 'ai_share_clicks', 'ai_share_impressions'] },
+    { id: 2, title: 'Totals', columns: ['export_date', 'data_date', 'web_clicks', 'web_impressions', 'ai_clicks', 'ai_impressions', 'ai_share_clicks', 'ai_share_impressions'] },
+    { id: 3, title: 'Log', columns: ['time', 'data_date', 'status', 'page_rows', 'message'] },
+  ];
+
+  const pad = (n) => String(n).padStart(2, '0');
+  const iso = (ms) => new Date(ms).toISOString().slice(0, 10);
+  const utc = (day) => Date.parse(`${day}T00:00:00Z`);
+  const addDays = (day, n) => iso(utc(day) + n * DAY);
+  const localDay = (now) => `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+  const localTime = (now) => `${localDay(now)} ${pad(now.getHours())}:${pad(now.getMinutes())}`;
+  const age = (day, now) => Math.round((utc(localDay(now)) - utc(day)) / DAY);
+
+  // The newest day to export. It moves on at 12:00 local time.
+  const targetDay = (now) => addDays(localDay(now), -(FINAL_AFTER_DAYS + (now.getHours() < RUN_HOUR ? 1 : 0)));
+
+  // Every day since the last written one, oldest first. A new schedule starts with one day.
+  function pendingDays(lastDay, now) {
+    const target = targetDay(now);
+    if (!lastDay) return [target];
+    const days = [];
+    for (let day = addDays(lastDay, 1); day <= target; day = addDays(day, 1)) days.push(day);
+    return days.slice(-MAX_BACKFILL);
+  }
+
+  // What a schedule remembers of the open report: account, property and filters.
+  function jobFromHref(href) {
+    const url = new URL(href);
+    const prefix = (url.pathname.match(/^\/u\/\d+(?=\/)/) || [''])[0];
+    const resource = url.searchParams.get('resource_id');
+    const filters = new URLSearchParams();
+    for (const [key, value] of url.searchParams) if (!NOT_FILTERS.test(key)) filters.append(key, value);
+    return { resource, prefix, query: filters.toString() };
+  }
+
+  const jobId = (job) => `${job.prefix}|${job.resource}`;
+
+  function reportUrl(job, day) {
+    const prefix = /^(\/u\/\d+)?$/.test(job.prefix) ? job.prefix : '';
+    const compact = day.replace(/-/g, '');
+    const params = new URLSearchParams(job.query);
+    params.set('resource_id', job.resource);
+    params.set('start_date', compact);
+    params.set('end_date', compact);
+    return `https://search.google.com${prefix}${REPORT_PATH}?${params}`;
+  }
+
+  const siteName = (resource) => resource.replace(/^sc-domain:/, '').replace(/^https?:\/\//, '').replace(/\/+$/, '');
+
+  // ---------- cells ----------
+
+  const text = (v) => (v == null ? {} : { userEnteredValue: { stringValue: String(v) } });
+  const number = (v) => (v == null ? {} : { userEnteredValue: { numberValue: v } });
+  const formatted = (v, type, pattern) => (v == null ? {}
+    : { userEnteredValue: { numberValue: v }, userEnteredFormat: { numberFormat: { type, pattern } } });
+  const serial = (day) => (utc(day) - SHEET_EPOCH) / DAY;
+  const date = (day) => formatted(serial(day), 'DATE', 'yyyy-mm-dd');
+  const share = (part, whole) => formatted(part != null && whole ? part / whole : null, 'PERCENT', '0.00%');
+
+  // web and ai are { clicks, impressions }, or null where the number is unknown.
+  const metrics = (web, ai) => [
+    number(web && web.clicks), number(web && web.impressions),
+    number(ai && ai.clicks), number(ai && ai.impressions),
+    share(ai && ai.clicks, web && web.clicks), share(ai && ai.impressions, web && web.impressions),
+  ];
+
+  const append = (tab, rows) => ({
+    appendCells: { sheetId: tab, rows: rows.map((values) => ({ values })), fields: 'userEnteredValue,userEnteredFormat.numberFormat' },
+  });
+
+  const logRow = (now, day, status, rows, message) => [text(localTime(now)), day ? date(day) : {}, text(status), number(rows), text(message)];
+
+  // One day in one request: Search Console data for both tabs and its log line. The
+  // request is applied as a whole or not at all, so a day is never written half.
+  function dayRequests(collected, now) {
+    const stamp = [date(localDay(now)), date(collected.day)];
+    const pages = collected.rows.slice()
+      .sort((a, b) => ((b.web && b.web.clicks) ?? -1) - ((a.web && a.web.clicks) ?? -1) || a.url.localeCompare(b.url))
+      .map((r) => [...stamp, text(r.url), ...metrics(r.web, r.ai)]);
+    const totals = [...stamp, ...metrics(collected.totals.web, collected.totals.ai)];
+    const note = collected.capped ? 'A list reached 1,000 rows: pages below that are not included.' : '';
+    return [
+      ...(pages.length ? [append(1, pages)] : []),
+      append(2, [totals]),
+      append(3, [logRow(now, collected.day, 'ok', pages.length, note)]),
+    ];
+  }
+
+  const logRequests = (now, day, status, message) => [append(3, [logRow(now, day, status, null, message)])];
+
+  // A new spreadsheet with its three tabs and header rows. The grids are only as wide as
+  // needed, because empty cells count towards the limit of a spreadsheet.
+  const spreadsheetBody = (job) => ({
+    properties: { title: `${siteName(job.resource)} Web vs. Generative AI (daily)` },
+    sheets: TABS.map((tab) => ({
+      properties: { sheetId: tab.id, title: tab.title, gridProperties: { rowCount: 2, columnCount: tab.columns.length, frozenRowCount: 1 } },
+      data: [{ rowData: [{ values: tab.columns.map(text) }] }],
+    })),
+  });
+
+  const api = {
+    FINAL_AFTER_DAYS, TABS, targetDay, pendingDays, addDays, age, localDay, localTime, serial,
+    jobFromHref, jobId, reportUrl, siteName, dayRequests, logRequests, spreadsheetBody,
+  };
+  root.GSCAI = Object.assign(root.GSCAI || {}, { schedule: api });
+  if (typeof module !== 'undefined') module.exports = api;
+})(globalThis);
