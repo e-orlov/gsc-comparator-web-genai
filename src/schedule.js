@@ -38,6 +38,23 @@
     return days.slice(-MAX_BACKFILL);
   }
 
+  // When the next export happens. The alarm ticks hourly from alarmTime: a day that is
+  // already due goes out with the next tick, otherwise with the first one after 12:00.
+  function nextExport(job, now, alarmTime) {
+    const HOUR = 3600000;
+    let tick = alarmTime || now.getTime() + HOUR;
+    while (tick < now.getTime()) tick += HOUR;
+    if (pendingDays(job.lastDay, now).length) return new Date(tick);
+    const noon = new Date(now.getFullYear(), now.getMonth(), now.getDate() + (now.getHours() < RUN_HOUR ? 0 : 1), RUN_HOUR);
+    return new Date(tick + Math.max(0, Math.ceil((noon.getTime() - tick) / HOUR)) * HOUR);
+  }
+
+  // For example "next export at 13:05", or with the date if that is not today.
+  function nextLabel(next, now) {
+    const [day, time] = localTime(next).split(' ');
+    return `next export at ${day === localDay(now) ? time : `${day} ${time}`}`;
+  }
+
   // What a schedule remembers of the open report: account, property and filters.
   function jobFromHref(href) {
     const url = new URL(href);
@@ -158,7 +175,7 @@
 
   const api = {
     FINAL_AFTER_DAYS, TABS, targetDay, pendingDays, addDays, age, localDay, localTime, serial,
-    jobFromHref, jobId, reportUrl, sheetUrl, siteName, describeFilters, dayRequests, logRequests, spreadsheetBody,
+    jobFromHref, jobId, reportUrl, sheetUrl, nextExport, nextLabel, siteName, describeFilters, dayRequests, logRequests, spreadsheetBody,
   };
   root.GSCAI = Object.assign(root.GSCAI || {}, { schedule: api });
   if (typeof module !== 'undefined') module.exports = api;

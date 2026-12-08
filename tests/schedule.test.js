@@ -19,6 +19,14 @@ test('a new schedule starts with one day, a paused one catches up day by day', (
   assert.deepStrictEqual(schedule.pendingDays('2026-12-05', now), []);
 });
 
+test('the list says when the next export happens', () => {
+  const alarm = at('2026-12-08T10:07:00').getTime();
+  const label = (lastDay, time) => schedule.nextLabel(schedule.nextExport({ lastDay }, at(time), alarm), at(time));
+  assert.strictEqual(label('2026-12-04', '2026-12-08T09:30:00'), 'next export at 12:07', 'first tick after noon');
+  assert.strictEqual(label('2026-12-05', '2026-12-08T14:00:00'), 'next export at 2026-12-09 12:07');
+  assert.strictEqual(label('2026-12-01', '2026-12-08T14:30:00'), 'next export at 15:07', 'days still due: the next tick');
+});
+
 test('a schedule keeps account, property and filters, not dates or view settings', () => {
   const job = schedule.jobFromHref('https://search.google.com/u/1/search-console/performance/search-analytics?resource_id=sc-domain%3Aexample.com&num_of_months=6&compare_date=PREV&breakdown=page&page=*rental&country=deu&search_type=WEB-MULTIMODAL');
   assert.strictEqual(job.prefix, '/u/1');

@@ -248,6 +248,7 @@ test('interface', { skip: findChrome() ? false : 'Chrome not found (set CHROME)'
             if (m.type === 'gscai-schedule' && at < 0) jobs.push({ ...m.job, spreadsheetId: 'abc', lastRun: null });
             if (m.type === 'gscai-stop' && at >= 0) jobs.splice(at, 1);
             if (window.__needsAccess && at >= 0) jobs[at].lastRun = { time: 't', ok: false, message: 'm', needsAccess: true };
+            jobs.forEach((j) => { j.next = 'next export at 12:07'; });
             if (m.type === 'gscai-allow') { window.__needsAccess = false; jobs.forEach((j) => { j.lastRun = null; }); }
             return { ok: true, result: jobs.slice() };
           } };`,
@@ -288,6 +289,8 @@ test('interface', { skip: findChrome() ? false : 'Chrome not found (set CHROME)'
     await rows(2);
     assert.deepStrictEqual(await box(), ['Export 1: active filter "Page contains rental"', 'Export 2: no active filter']);
     assert.strictEqual(await text('.gscai-schedules strong'), 'Active scheduled exports:');
+    assert.deepStrictEqual(await texts('.gscai-next'), ['next export at 12:07', 'next export at 12:07']);
+    assert.doesNotMatch(await text('.gscai-schedules'), /failed/);
     assert.match(await about('.gscai-schedules .gscai-hint'), /must be signed in; no tab needs to be open/);
     assert.strictEqual(await run("return document.querySelector('.gscai-schedules a').href;"), 'https://docs.google.com/spreadsheets/d/abc/edit?authuser=0');
 

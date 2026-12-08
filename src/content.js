@@ -686,7 +686,8 @@
       ...jobs.map((job, i) => {
         const name = `Export ${i + 1}`;
         return h('div', { title: job.lastRun ? `Last run ${job.lastRun.time}: ${job.lastRun.message}` : 'Not run yet' },
-          h('span', null, `${name}: ${schedule.describeFilters(job.query)}${job.lastRun && !job.lastRun.ok ? ' (failed)' : ''}`),
+          h('span', null, `${name}: ${schedule.describeFilters(job.query)}`),
+          job.next ? h('span', { class: 'gscai-next' }, job.next) : null,
           h('span', { class: 'gscai-schedule-actions' },
             h('a', {
               href: schedule.sheetUrl(job.spreadsheetId, location.href),
@@ -709,7 +710,7 @@
       if (!wanted && !jobs.length) { added.forEach((i) => i.remove()); continue; }
       if (!visible(menu)) continue;
       const entries = wanted ? menuEntries() : [];
-      const signature = JSON.stringify([entries.map((e) => [e.label, e.title]), jobs.map((j) => [j.query, j.spreadsheetId, j.lastRun])]);
+      const signature = JSON.stringify([entries.map((e) => [e.label, e.title]), jobs.map((j) => [j.query, j.spreadsheetId, j.lastRun, j.next])]);
       if (!added.length || list.dataset.gscai !== signature) {
         added.forEach((i) => i.remove());
         list.dataset.gscai = signature;

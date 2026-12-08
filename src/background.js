@@ -283,8 +283,9 @@
 
     // The schedules of one property that this account created, oldest first. The request
     // comes from an open report, so the address it names works for the account.
-    function list(job) {
-      return mutate((all) => {
+    async function list(job) {
+      const alarm = await chrome.alarms.get(ALARM);
+      const listed = await mutate((all) => {
         const own = [];
         for (const [key, other] of Object.entries(all)) {
           if (!job.account || other.resource !== job.resource) continue;
@@ -300,6 +301,11 @@
         }
         return own;
       });
+      // Worked out for the answer only, not stored.
+      return listed.map((one) => ({
+        ...one,
+        next: schedule.nextLabel(schedule.nextExport(one, now(), alarm?.scheduledTime), now()),
+      }));
     }
 
     // Shows Google's window again for an export that lost, or never had, its access.

@@ -13,7 +13,7 @@
     setPages: 'The URLs of one set, with Web and Generative AI numbers. The lists are large, so they load only when you ask.',
     axis: 'Shared axis: both lines use one scale. Two axes: Generative AI gets its own scale on the right. CTR always uses one scale.',
     chart: 'One point per day. Hover the chart for exact values. The dashed line is the other period in a date comparison, aligned from its first day, or the second set of URLs in a page comparison.',
-    schedule: 'Appends one day of data a day to a Google Sheet, after 12:00, while Chrome is running. The Search Console account must be signed in; no tab needs to be open. If it is signed out, nothing is lost: the list of exports says "(failed)", the extension checks again every hour and, once you sign in, writes all missed days one by one and notes the gap in the Log tab. The sheet belongs to that same Search Console account; the sign-in of Chrome itself does not matter.',
+    schedule: 'Appends one day of data a day to a Google Sheet, after 12:00, while Chrome is running. The Search Console account must be signed in; no tab needs to be open. If it is signed out, nothing is lost: the list of exports shows when the next one is tried, the extension checks again every hour and, once you sign in, writes all missed days one by one and notes the gap in the Log tab. The sheet belongs to that same Search Console account; the sign-in of Chrome itself does not matter.',
     pages: 'Web and Generative AI numbers for each URL. Click a column to sort. Search Console returns at most 1,000 pages per list, and a dash means the value is unknown.',
   };
 
