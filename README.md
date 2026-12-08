@@ -115,6 +115,8 @@ It downloads the table **Pages: Web vs. Generative AI**. The entry is not there 
 
 While the panel is open, the **Export** menu also has **Schedule daily export**. It creates a spreadsheet in your Google Drive and then appends one day of data at a time, for the property and the filters of the report at the moment you click. Changing the filters later does not change that export. Build a time series on it, for example in Looker Studio.
 
+- **Sign-in is needed, an open tab is not.** To read a day, the Google account of the export must be signed in to Search Console in this Chrome. It does not have to be the active or first one, and no Search Console tab needs to be open: the extension opens one in the background and closes it again.
+- **If nobody is signed in, the export of that day does not happen, but nothing is lost.** It writes `failed` to the Log tab, checks again every hour and, once you have signed in, writes all missed days one by one. So you can sign in whenever it suits you; the data simply arrives later.
 - **Chrome must be running**, for instance on a server. The export becomes due at 12:00 local time and is checked every hour. For each run the extension opens the report in a background tab and closes it again.
 - **Data is three days old.** Newer numbers can still change.
 - **Missed days are caught up**, each written on its own, oldest first. A new schedule starts with one day; it does not load older history.

@@ -113,12 +113,16 @@
 .gscai-card-wrap { position: relative; display: flex; }
 .gscai-card-wrap .gscai-card { flex: 1; }
 .gscai-card-wrap .gscai-hint { position: absolute; right: 8px; bottom: 8px; }
-.gscai-panel .gscai-hint, .gscai-entry-row .gscai-hint {
+.gscai-panel .gscai-hint, .gscai-entry-row .gscai-hint, .gscai-export .gscai-hint, .gscai-schedules .gscai-hint {
   flex: none; width: 16px; height: 16px; padding: 0; border-radius: 50%; border: 1px solid #80868b; background: #fff;
   color: #5f6368; font: italic 600 11px/1 Georgia, serif; cursor: help;
 }
-.gscai-panel .gscai-hint:hover, .gscai-entry-row .gscai-hint:hover { border-color: #1a73e8; color: #1a73e8; }
+.gscai-panel .gscai-hint:hover, .gscai-entry-row .gscai-hint:hover, .gscai-export .gscai-hint:hover, .gscai-schedules .gscai-hint:hover { border-color: #1a73e8; color: #1a73e8; }
 .gscai-hint:focus-visible { outline: 2px solid #1a73e8; outline-offset: 2px; }
+.gscai-export .gscai-hint { position: absolute; right: 8px; top: 50%; margin-top: -8px; }
+.gscai-export:has(.gscai-hint) { padding-right: 30px; }
+.gscai-schedules .gscai-hint { text-decoration: none; }
+.gscai-schedules-title { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
 .gscai-hint-box {
   position: fixed; z-index: 2147483647; pointer-events: none; max-width: 300px;
   background: #303134; color: #fff; border-radius: 6px; padding: 8px 10px;

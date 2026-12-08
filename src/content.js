@@ -620,12 +620,13 @@
       entries.push({
         label: 'Schedule daily export', icon: '1d', run: startSchedule,
         title: 'Append one day per day to a Google Sheet, after 12:00, while Chrome is running',
+        hint: hints.create('the daily export', hints.TEXT.schedule),
       });
     }
     return entries;
   }
 
-  function menuItem(list, { label, icon, title, run }) {
+  function menuItem(list, { label, icon, title, run, hint }) {
     const item = h('div', {
       class: 'gscai-export',
       role: 'menuitem',
@@ -638,12 +639,13 @@
         run();
       },
       onkeydown: (event) => {
-        if (event.key !== 'Enter' && event.key !== ' ') return;
+        // The "i" inside the entry handles its own keys.
+        if (event.target !== item || (event.key !== 'Enter' && event.key !== ' ')) return;
         event.preventDefault();
         event.stopPropagation();
         item.click();
       },
-    }, h('span', { class: 'gscai-export-icon', 'aria-hidden': 'true' }, icon), label);
+    }, h('span', { class: 'gscai-export-icon', 'aria-hidden': 'true' }, icon), label, hint);
     return item;
   }
 
@@ -668,7 +670,8 @@
   // Below the entries: which daily exports run for this property, panel open or not.
   function scheduleBox(jobs) {
     return h('div', { class: 'gscai-schedules', role: 'group', 'aria-label': 'Active scheduled exports', onclick: (event) => event.stopPropagation() },
-      h('strong', null, 'Active scheduled exports:'),
+      h('span', { class: 'gscai-schedules-title' },
+        h('strong', null, 'Active scheduled exports:'), hints.create('the daily export', hints.TEXT.schedule)),
       ...jobs.map((job, i) => {
         const name = `Export ${i + 1}`;
         return h('div', { title: job.lastRun ? `Last run ${job.lastRun.time}: ${job.lastRun.message}` : 'Not run yet' },

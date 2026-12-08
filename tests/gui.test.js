@@ -259,6 +259,16 @@ test('interface', { skip: findChrome() ? false : 'Chrome not found (set CHROME)'
     assert.strictEqual(await run(`const menu = document.querySelector('[role="menu"]').getBoundingClientRect();
       return [...document.querySelectorAll('.gscai-export')].every((e) => e.scrollWidth <= e.clientWidth
         && e.getBoundingClientRect().right <= menu.right && e.getBoundingClientRect().bottom <= menu.bottom);`), true, 'no label is cut off');
+    const about = async (selector) => {
+      await run(`document.querySelector(${js(selector)}).focus();`);
+      const shown = await text('.gscai-hint-box');
+      await run(`document.querySelector(${js(selector)}).blur();`);
+      return shown;
+    };
+    assert.match(await about('.gscai-export .gscai-hint'), /nothing is lost.*writes all missed days one by one/);
+    await click('.gscai-export .gscai-hint');
+    await sleep(300);
+    assert.strictEqual(await run("return window.__sent.filter((m) => m.type === 'gscai-schedule').length;"), 0, 'the "i" schedules nothing');
     await choose('Schedule daily export');
     const box = () => texts('.gscai-schedules div > span:first-child');
     const rows = (n) => wait(`document.querySelectorAll('.gscai-schedules div').length === ${n}`, `${n} exports`);
@@ -276,6 +286,7 @@ test('interface', { skip: findChrome() ? false : 'Chrome not found (set CHROME)'
     await rows(2);
     assert.deepStrictEqual(await box(), ['Export 1: active filter "Page contains rental"', 'Export 2: no active filter']);
     assert.strictEqual(await text('.gscai-schedules strong'), 'Active scheduled exports:');
+    assert.match(await about('.gscai-schedules .gscai-hint'), /must be signed in; no tab needs to be open/);
     assert.strictEqual(await run("return document.querySelector('.gscai-schedules a').href;"), 'https://docs.google.com/spreadsheets/d/abc/edit');
 
     // With the panel closed the list stays, and any export can be stopped from it,
