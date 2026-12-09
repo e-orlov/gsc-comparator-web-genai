@@ -151,14 +151,14 @@ A share is a fraction, so a weekly share is not the average of seven daily share
 | `ai_share_clicks_calc` | `SUM(ai_clicks) / SUM(web_clicks)` |
 | `ai_share_impressions_calc` | `SUM(ai_impressions) / SUM(web_impressions)` |
 
-Use the **Totals** tab for the share of the whole property. Its rows are complete, while the **Pages** tab holds at most the top 1,000 URLs a day, so its sums can fall short of the property totals. Example from three days of real data:
+Use the **Totals** tab for the share of the whole property. Its rows are complete, while the **Pages** tab holds at most the top 1,000 URLs a day, so its sums can fall short of the property totals. Example with made-up numbers for three days:
 
 | data_date | web_clicks | ai_clicks | `ai_share_clicks` (daily column) |
 |---|---|---|---|
-| 2026-12-04 | 6,339 | 1,573 | 24.81% |
-| 2026-12-05 | 3,857 | 1,077 | 27.92% |
-| 2026-12-06 | 4,888 | 1,328 | 27.17% |
-| **Three days** | **15,084** | **3,978** | **26.37%** with `SUM(ai_clicks) / SUM(web_clicks)`, but **26.64%** if the three daily shares are averaged |
+| 2026-12-04 | 6,000 | 1,500 | 25.00% |
+| 2026-12-05 | 3,000 | 900 | 30.00% |
+| 2026-12-06 | 4,000 | 1,000 | 25.00% |
+| **Three days** | **13,000** | **3,400** | **26.15%** with `SUM(ai_clicks) / SUM(web_clicks)`, but **26.67%** if the three daily shares are averaged |
 
 On a time series chart with daily steps both fields show the same value for each day. The calculated field becomes necessary as soon as the steps are weeks or months, or the chart is a scorecard or table over a period. Looker Studio can change a field back to **Number** when a report is copied; if values appear as `0.2481`, set the type to **Percent** again.
 
