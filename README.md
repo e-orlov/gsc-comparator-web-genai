@@ -144,7 +144,7 @@ The checkbox appears in the first window for an account. If you click **Continue
 
 ### AI share over weeks and months in Looker Studio
 
-A share is a fraction, so a weekly share is not the average of seven daily shares: busy days weigh more. Add the share as a calculated field that sums first and divides afterwards. In the data source choose **Add a field**, enter the formula and set its type to **Percent**:
+A share is a fraction, so a weekly share is not the average of seven daily shares: busy days weigh more. Looker Studio has no ready setting for this, so it needs a **calculated field** (a custom formula) that sums first and divides afterwards. In the data source choose **Add a field**, enter the formula and set its type to **Percent**. A field created in the data source can be used in every chart of the report.
 
 | Field | Formula |
 |---|---|
