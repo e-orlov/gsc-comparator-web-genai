@@ -247,7 +247,7 @@ test('interface', { skip: findChrome() ? false : 'Chrome not found (set CHROME)'
             if (m.type === 'gscai-access') return { ok: true, result: window.__granted ? true : null };
             if (window.__refuse && (m.type === 'gscai-schedule' || m.type === 'gscai-allow')) {
               window.__refuse = false;
-              return { ok: false, error: 'The box for Google Drive files was not ticked. Try again and tick it.' };
+              return { ok: false, error: 'Access to Google Drive files was not granted. Try again: tick the checkbox if Google shows one, otherwise just click Continue.' };
             }
             const at = jobs.findIndex((j) => j.query === m.job.query);
             if (m.type === 'gscai-schedule' && at < 0) jobs.push({ ...m.job, spreadsheetId: 'abc', lastRun: null });
@@ -293,7 +293,7 @@ test('interface', { skip: findChrome() ? false : 'Chrome not found (set CHROME)'
     await choose('Schedule daily export');
     await wait("document.querySelector('.gscai-consent[open]')", 'the explanation');
     await click('.gscai-consent-go');
-    await wait("/was not ticked/.test(document.querySelector('.gscai-consent-status')?.textContent)", 'the missed checkbox');
+    await wait("/Drive files was not granted/.test(document.querySelector('.gscai-consent-status')?.textContent)", 'the missed checkbox');
     assert.strictEqual(await text('.gscai-consent-go'), 'Try again');
     assert.strictEqual(await count('.gscai-schedules div > span'), 0);
     await click('.gscai-consent-go');

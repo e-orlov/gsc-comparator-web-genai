@@ -15,7 +15,7 @@
   const DRIVE = 'https://www.googleapis.com/auth/drive.file';
   const SCOPES = `${DRIVE} openid`;
   // Google lets the user sign in and leave the box for Drive files unticked.
-  const NOT_TICKED = 'The box for Google Drive files was not ticked. Try again and tick it.';
+  const NOT_TICKED = 'Access to Google Drive files was not granted. Try again: tick the checkbox if Google shows one, otherwise just click Continue.';
   const SIGN_IN_AGAIN = 'No access to Google Sheets for the account of this export. Click "Allow access", and sign in to Search Console if asked.';
   const DAYS_PER_RUN = 10;   // keeps one run well within the lifetime of a service worker
   const WAIT_AFTER = 7;      // days: how long missing data counts as "not there yet"

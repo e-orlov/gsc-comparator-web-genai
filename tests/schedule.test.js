@@ -378,7 +378,7 @@ test('a leftover without an account never replaces the schedule of the account',
 test('a sign-in without the box for Drive files is not accepted', async () => {
   const state = { unticked: true };
   const w = world({ status: state });
-  await assert.rejects(w.runner.start(job), /was not ticked/);
+  await assert.rejects(w.runner.start(job), /Drive files was not granted/);
   assert.strictEqual(await w.runner.status(job), null);
   state.unticked = false;
   await w.runner.start(job);
@@ -386,7 +386,7 @@ test('a sign-in without the box for Drive files is not accepted', async () => {
   const worker = w.make();
   await worker.runDue();
   assert.strictEqual(status(w).lastRun.needsAccess, true, 'offers to ask again');
-  await assert.rejects(worker.allow(job), /was not ticked/);
+  await assert.rejects(worker.allow(job), /Drive files was not granted/);
   assert.strictEqual(w.log.auth.at(-1).get('prompt'), 'consent');
   state.unticked = false;
   await worker.allow(job);
