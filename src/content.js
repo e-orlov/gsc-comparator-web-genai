@@ -657,6 +657,13 @@
     return item;
   }
 
+  // How the checkbox looks in Google's window, so that nobody has to guess.
+  function consentPicture() {
+    const src = chrome.runtime?.getURL?.('images/consent-checkbox.png');
+    if (!src) return null;
+    return h('img', { class: 'gscai-consent-picture', src, alt: "Google's window: the checkbox for Google Drive files is on the right" });
+  }
+
   // Google asks for access once per account. This says beforehand what to expect, and stays
   // open until request() succeeds or the user gives up. Resolves to true on success.
   function consent(request) {
@@ -696,6 +703,7 @@
       h('p', null, 'The daily export writes to a spreadsheet in your Google Drive. Being signed in to Search Console does not include that permission.'),
       h('p', null, 'In the window that opens, use the account of this Search Console. ',
         h('strong', null, 'If Google shows a checkbox for Google Drive files, tick it.'), ' Google does not always show one, so no checkbox is fine. Then click Continue there.'),
+      consentPicture(),
       h('p', null, 'The extension can reach only the files it creates itself.'),
       status,
       h('div', { class: 'gscai-consent-actions' }, cancel, go));

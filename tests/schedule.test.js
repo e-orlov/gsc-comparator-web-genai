@@ -403,6 +403,16 @@ test('access that is already there is noticed without a window', async () => {
   assert.strictEqual(w.log.interactive, 1);
 });
 
+test('the picture in the consent dialog is shipped and may be loaded by Search Console', () => {
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const root = path.join(__dirname, '..');
+  const manifest = JSON.parse(fs.readFileSync(path.join(root, 'manifest.json'), 'utf8'));
+  const shared = manifest.web_accessible_resources.flatMap((entry) => entry.resources);
+  assert.ok(shared.includes('images/consent-checkbox.png'));
+  assert.ok(fs.existsSync(path.join(root, 'images/consent-checkbox.png')));
+});
+
 test('stopping ends the schedule and the alarm', async () => {
   const w = world();
   await w.runner.start(job);

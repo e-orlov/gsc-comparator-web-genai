@@ -241,7 +241,7 @@ test('interface', { skip: findChrome() ? false : 'Chrome not found (set CHROME)'
     const { identifier } = await browser.send('Page.addScriptToEvaluateOnNewDocument', {
       source: `window.__sent = []; const jobs = [];
         window.chrome = window.chrome || {};
-        window.chrome.runtime = { id: 'test', onMessage: { addListener: (f) => { window.__listen = f; } },
+        window.chrome.runtime = { id: 'test', getURL: (p) => 'chrome-extension://test/' + p, onMessage: { addListener: (f) => { window.__listen = f; } },
           sendMessage: async (m) => {
             window.__sent.push(m);
             if (m.type === 'gscai-access') return { ok: true, result: window.__granted ? true : null };
@@ -282,6 +282,7 @@ test('interface', { skip: findChrome() ? false : 'Chrome not found (set CHROME)'
     await choose('Schedule daily export');
     await wait("document.querySelector('.gscai-consent[open]')", 'the explanation');
     assert.match(await text('.gscai-consent'), /checkbox for Google Drive files, tick it/);
+    assert.strictEqual(await run("return document.querySelector('.gscai-consent-picture').getAttribute('src');"), 'chrome-extension://test/images/consent-checkbox.png');
     assert.strictEqual(await asked(), 0);
     await click('.gscai-consent-cancel');
     await wait("!document.querySelector('.gscai-consent')", 'the explanation to close');
