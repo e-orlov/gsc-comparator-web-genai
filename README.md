@@ -138,9 +138,29 @@ The checkbox appears in the first window for an account. If you click **Continue
 | **Log** | One line per written day, and one per day on which something failed |
 
 - Use `data_date` as the time axis.
-- Do not average the share columns. In Looker Studio add a calculated field such as `SUM(ai_clicks) / SUM(web_clicks)`.
+- Do not average the share columns. Add a calculated field instead, as described below.
 - **Pages** holds the top 1,000 URLs of the Web report and of the Generative AI report together. A URL missing from a list that was cut off has empty cells, not zeros. The Log tab says when that happened.
 - A spreadsheet holds at most 10 million cells. At 1,000 URLs a day that is about three years.
+
+### AI share over weeks and months in Looker Studio
+
+A share is a fraction, so a weekly share is not the average of seven daily shares: busy days weigh more. Add the share as a calculated field that sums first and divides afterwards. In the data source choose **Add a field**, enter the formula and set its type to **Percent**:
+
+| Field | Formula |
+|---|---|
+| `ai_share_clicks_calc` | `SUM(ai_clicks) / SUM(web_clicks)` |
+| `ai_share_impressions_calc` | `SUM(ai_impressions) / SUM(web_impressions)` |
+
+Use the **Totals** tab for the share of the whole property. Its rows are complete, while the **Pages** tab holds at most the top 1,000 URLs a day, so its sums can fall short of the property totals. Example from three days of real data:
+
+| data_date | web_clicks | ai_clicks | `ai_share_clicks` (daily column) |
+|---|---|---|---|
+| 2026-12-04 | 6,339 | 1,573 | 24.81% |
+| 2026-12-05 | 3,857 | 1,077 | 27.92% |
+| 2026-12-06 | 4,888 | 1,328 | 27.17% |
+| **Three days** | **15,084** | **3,978** | **26.37%** with `SUM(ai_clicks) / SUM(web_clicks)`, but **26.64%** if the three daily shares are averaged |
+
+On a time series chart with daily steps both fields show the same value for each day. The calculated field becomes necessary as soon as the steps are weeks or months, or the chart is a scorecard or table over a period. Looker Studio can change a field back to **Number** when a report is copied; if values appear as `0.2481`, set the type to **Percent** again.
 
 Setting up your own build needs a Google Cloud project with the Google Sheets API enabled and an OAuth client of the type "Web application" whose authorized redirect URI is `https://<extension id>.chromiumapp.org/`. Its client ID goes into `CLIENT_ID` in `src/background.js`; no client secret is used.
 
