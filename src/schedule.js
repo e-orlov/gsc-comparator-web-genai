@@ -49,10 +49,12 @@
     return new Date(tick + Math.max(0, Math.ceil((noon.getTime() - tick) / HOUR)) * HOUR);
   }
 
-  // For example "next export at 13:05", or with the date if that is not today.
+  // For example "next export in around 3 hours". The exact minute is not promised: Chrome
+  // decides when the hourly alarm rings.
   function nextLabel(next, now) {
-    const [day, time] = localTime(next).split(' ');
-    return `next export at ${day === localDay(now) ? time : `${day} ${time}`}`;
+    const hours = Math.round((next.getTime() - now.getTime()) / 3600000);
+    if (hours < 1) return 'next export in less than an hour';
+    return `next export in around ${hours} ${hours === 1 ? 'hour' : 'hours'}`;
   }
 
   // What a schedule remembers of the open report: account, property and filters.

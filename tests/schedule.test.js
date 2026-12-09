@@ -22,9 +22,10 @@ test('a new schedule starts with one day, a paused one catches up day by day', (
 test('the list says when the next export happens', () => {
   const alarm = at('2026-12-08T10:07:00').getTime();
   const label = (lastDay, time) => schedule.nextLabel(schedule.nextExport({ lastDay }, at(time), alarm), at(time));
-  assert.strictEqual(label('2026-12-04', '2026-12-08T09:30:00'), 'next export at 12:07', 'first tick after noon');
-  assert.strictEqual(label('2026-12-05', '2026-12-08T14:00:00'), 'next export at 2026-12-09 12:07');
-  assert.strictEqual(label('2026-12-01', '2026-12-08T14:30:00'), 'next export at 15:07', 'days still due: the next tick');
+  assert.strictEqual(label('2026-12-04', '2026-12-08T09:30:00'), 'next export in around 3 hours', 'first tick after noon');
+  assert.strictEqual(label('2026-12-05', '2026-12-08T14:00:00'), 'next export in around 22 hours');
+  assert.strictEqual(label('2026-12-01', '2026-12-08T14:30:00'), 'next export in around 1 hour', 'days still due: the next tick');
+  assert.strictEqual(label('2026-12-01', '2026-12-08T14:50:00'), 'next export in less than an hour');
 });
 
 test('a schedule keeps account, property and filters, not dates or view settings', () => {
